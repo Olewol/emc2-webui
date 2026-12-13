@@ -9,6 +9,7 @@ mod inbox;
 mod logos;
 mod notifications;
 mod phone;
+mod privacy;
 mod sorting;
 mod theme_editor;
 
@@ -78,6 +79,8 @@ pub(crate) enum SettingsField {
     QuietTimeZone,
     NotificationSender,
     NotificationConversation,
+    PrivacyHiddenInput,
+    PrivacyVisibleInput,
 }
 
 impl SettingsField {
@@ -101,6 +104,9 @@ impl SettingsField {
             Self::NotificationConversation => 200,
             Self::RuleInstruction => 500,
             Self::RuleSender => 320,
+            Self::PrivacyHiddenInput | Self::PrivacyVisibleInput => {
+                emc2_gpui_prototype::privacy::PRIVACY_WORD_LENGTH_MAX
+            }
             Self::TemplateName | Self::SavedViewRename | Self::AgentName | Self::AccountName => 80,
             Self::CustomThemeName => MAX_THEME_NAME_LEN,
             Self::CustomThemeColor(_) => 7,
@@ -203,6 +209,9 @@ pub(crate) struct SettingsState {
     pub theme_dialog: Option<theme_editor::ThemeDialog>,
     // Notifications
     pub notifications: notifications::NotificationSettings,
+    // Privacy word lists
+    pub privacy_hidden_input: String,
+    pub privacy_visible_input: String,
 }
 
 impl SettingsState {
@@ -243,6 +252,8 @@ impl SettingsState {
             phone_loading: false,
             theme_dialog: None,
             notifications: notifications::NotificationSettings::default(),
+            privacy_hidden_input: String::new(),
+            privacy_visible_input: String::new(),
         }
     }
 
@@ -405,6 +416,14 @@ impl Inbox {
             if multiline && target.chars().count() < max_chars {
                 target.push('\n');
                 text_changed = true;
+            } else if field == SettingsField::PrivacyHiddenInput {
+                self.submit_privacy_hidden(cx);
+                cx.stop_propagation();
+                return true;
+            } else if field == SettingsField::PrivacyVisibleInput {
+                self.submit_privacy_visible(cx);
+                cx.stop_propagation();
+                return true;
             } else {
                 self.settings_pages.active_field = None;
             }
@@ -511,6 +530,12 @@ impl Inbox {
             }
             SettingsField::NotificationConversation => {
                 Some(&mut self.settings_pages.notifications.conversation)
+            }
+            SettingsField::PrivacyHiddenInput => {
+                Some(&mut self.settings_pages.privacy_hidden_input)
+            }
+            SettingsField::PrivacyVisibleInput => {
+                Some(&mut self.settings_pages.privacy_visible_input)
             }
         }
     }

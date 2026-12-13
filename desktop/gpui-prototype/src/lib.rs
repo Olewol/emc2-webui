@@ -7,6 +7,7 @@ pub mod mail;
 pub mod mail_date;
 pub mod notification_policy;
 pub mod preview;
+pub mod privacy;
 #[cfg(windows)]
 pub mod profile_access;
 #[cfg(any(windows, test))]

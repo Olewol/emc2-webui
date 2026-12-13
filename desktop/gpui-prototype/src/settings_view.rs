@@ -22,7 +22,6 @@ const SETTINGS_SHORTCUT: &str = if cfg!(target_os = "macos") {
     "Ctrl+,"
 };
 
-
 impl Inbox {
     pub(crate) fn settings_view(&self, section: Section, cx: &mut Context<Self>) -> Div {
         let palette = theme::palette();
@@ -175,41 +174,11 @@ impl Inbox {
             Section::Connections => self.connections_section(cx),
             Section::PhoneAccess => self.phone_access_section(cx),
             Section::Accounts => self.accounts_section(cx),
-            Section::Privacy
-            | Section::Interaction
+            Section::Privacy => self.privacy_section(cx),
+            Section::Interaction
             | Section::Reminders
             | Section::About => {
                 let rows: Vec<gpui::AnyElement> = match section {
-                    Section::Privacy => vec![
-                        setting_row(
-                            "Hide personal information",
-                            Some(
-                                "Hides names, addresses and mail text until you turn it off."
-                                    .into(),
-                            ),
-                            switch("settings-privacy", self.settings.privacy).on_click(
-                                cx.listener(|inbox, _, _, cx| {
-                                    inbox.update_reader_settings(true, cx)
-                                }),
-                            ),
-                        ),
-                        setting_row(
-                            "Load remote images",
-                            Some(
-                                if self.settings.privacy {
-                                    "Shown only for this privacy session."
-                                } else {
-                                    "Saved on this computer."
-                                }
-                                .into(),
-                            ),
-                            switch("settings-images", self.settings.images()).on_click(
-                                cx.listener(|inbox, _, _, cx| {
-                                    inbox.update_reader_settings(false, cx)
-                                }),
-                            ),
-                        ),
-                    ],
                     Section::Interaction => [
                         ("Settings", SETTINGS_SHORTCUT),
                         ("Show or hide the sidebar", "["),
@@ -337,7 +306,8 @@ impl Inbox {
                     | Section::Agents
                     | Section::Connections
                     | Section::PhoneAccess
-                    | Section::Accounts => unreachable!(),
+                    | Section::Accounts
+                    | Section::Privacy => unreachable!(),
                 };
                 div().flex().flex_col().gap_2().child(settings_card(rows))
             }
@@ -349,5 +319,4 @@ impl Inbox {
             .when_some(banner, |container, banner| container.child(banner))
             .child(content)
     }
-
 }

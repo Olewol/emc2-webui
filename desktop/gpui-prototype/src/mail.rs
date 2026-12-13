@@ -327,6 +327,8 @@ pub struct Summary {
     pub thread_id: Option<String>,
     pub references: Option<Vec<String>>,
     pub to: Option<String>,
+    #[serde(default)]
+    pub cc: Option<String>,
     pub subject: String,
     pub preview: String,
     pub date: u64,
@@ -896,6 +898,10 @@ impl MailApi {
         autopilot: &InboxAutopilot,
     ) -> Result<InboxAutopilot> {
         self.write("PUT", "inbox-autopilot", csrf, autopilot)
+    }
+
+    pub fn save_privacy_words(&self, csrf: &str, words: &PrivacyWords) -> Result<PrivacyWords> {
+        self.write("PUT", "privacy-words", csrf, words)
     }
 
     pub fn saved_views(&self) -> Result<Vec<SavedView>> {
@@ -1753,6 +1759,111 @@ mod tests {
         assert_eq!(phone.state, "ready");
         assert!(phone.can_manage);
         assert_eq!(phone.url.as_deref(), Some("https://example.ts.net"));
+
+        let privacy: super::PrivacyWords = serde_json::from_value(serde_json::json!({
+            "hidden": ["Alex Rivera"],
+            "visible": ["Acme Corp"]
+        }))
+        .unwrap();
+        assert_eq!(privacy.hidden, vec!["Alex Rivera"]);
+        assert_eq!(privacy.visible, vec!["Acme Corp"]);
+
+        let summary: Summary = serde_json::from_value(serde_json::json!({
+            "id": "m-cc",
+            "accountId": "acc-1",
+            "contentVersion": "v1",
+            "sender": "Sender",
+            "to": "Alex <alex@example.com>",
+            "cc": "Alex Rivera <alex@example.com>",
+            "subject": "Subject",
+            "preview": "",
+            "date": 100,
+            "unread": false,
+            "archived": false,
+            "inboxTab": "primary"
+        }))
+        .unwrap();
+        assert_eq!(
+            summary.cc.as_deref(),
+            Some("Alex Rivera <alex@example.com>")
+        );
+    }
+
+    #[test]
+    fn save_privacy_words_puts_payload_and_parses_response() {
+        use std::{
+            io::{BufRead, BufReader, Read, Write},
+            net::TcpListener,
+            thread,
+        };
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).unwrap();
+            assert!(request_line.starts_with("PUT /api/privacy-words HTTP/1.1"));
+            let mut content_length = 0usize;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    content_length = value.trim().parse().unwrap();
+                }
+            }
+            let req_body = if content_length > 0 {
+                let mut buf = vec![0u8; content_length];
+                reader.read_exact(&mut buf).unwrap();
+                String::from_utf8(buf).unwrap()
+            } else {
+                let mut collected = Vec::new();
+                loop {
+                    let mut size_line = String::new();
+                    reader.read_line(&mut size_line).unwrap();
+                    let size = usize::from_str_radix(size_line.trim(), 16).unwrap();
+                    if size == 0 {
+                        break;
+                    }
+                    let mut chunk = vec![0u8; size];
+                    reader.read_exact(&mut chunk).unwrap();
+                    collected.extend_from_slice(&chunk);
+                    let mut crlf = [0u8; 2];
+                    reader.read_exact(&mut crlf).unwrap();
+                }
+                String::from_utf8(collected).unwrap()
+            };
+            let parsed: super::PrivacyWords = serde_json::from_str(&req_body).unwrap();
+            assert_eq!(parsed.hidden, vec!["Jane Doe"]);
+            assert_eq!(parsed.visible, vec!["Acme Corp"]);
+            let body = r#"{"hidden":["Jane Doe"],"visible":["Acme Corp"]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(resp.as_bytes()).unwrap();
+        });
+
+        let api = super::MailApi::connect(port, "a".repeat(64)).unwrap();
+        let saved = api
+            .save_privacy_words(
+                "csrf-token",
+                &super::PrivacyWords {
+                    hidden: vec!["Jane Doe".into()],
+                    visible: vec!["Acme Corp".into()],
+                },
+            )
+            .unwrap();
+        server.join().unwrap();
+        assert_eq!(saved.hidden, vec!["Jane Doe"]);
+        assert_eq!(saved.visible, vec!["Acme Corp"]);
     }
 
     #[test]
