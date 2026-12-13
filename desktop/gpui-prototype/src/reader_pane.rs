@@ -378,7 +378,7 @@ impl Inbox {
                         body,
                         &self.images,
                         if paper {
-                            &theme::LIGHT
+                            theme::LIGHT
                         } else {
                             theme::palette()
                         },

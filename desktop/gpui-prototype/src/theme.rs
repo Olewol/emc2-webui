@@ -1,14 +1,17 @@
 use std::{
     borrow::Cow,
     sync::{
-        LazyLock,
+        LazyLock, RwLock,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
 };
 
-use emc2_gpui_prototype::sidebar_layout::{
-    AccentColor, AppearancePrefs, DEFAULT_WINDOW_OPACITY, Density, ThemePreset, ViewportEdges,
-    WindowTransparency,
+use emc2_gpui_prototype::{
+    custom_themes::{CustomPalette, CustomTheme, PaletteField, ThemeScheme, contrast_ratio_u32},
+    sidebar_layout::{
+        AccentColor, AppearancePrefs, DEFAULT_WINDOW_OPACITY, Density, ThemePreset, ViewportEdges,
+        WindowTransparency,
+    },
 };
 use gpui::{
     AssetSource, BoxShadow, Div, Hsla, ParentElement, SharedString, Styled, point, px, rgb, rgba,
@@ -32,6 +35,7 @@ pub struct Palette {
     /// Neutral selection tint in 0xRRGGBBAA, composited over the native frame.
     pub nav_selected: u32,
     pub accent: u32,
+    pub link: u32,
     pub accent_wash: u32,
     pub text_selection: u32,
     pub primary: u32,
@@ -61,6 +65,7 @@ pub const LIGHT: Palette = Palette {
     selected: 0xe8eef9,
     nav_selected: 0x18191c0e,
     accent: 0x2459ba,
+    link: 0x2459ba,
     accent_wash: 0xe8eef9,
     text_selection: 0xdce6f7,
     primary: 0x2459ba,
@@ -90,6 +95,7 @@ pub const DARK: Palette = Palette {
     selected: 0x1a263b,
     nav_selected: 0xf5f5f724,
     accent: 0x7aa2ff,
+    link: 0x7aa2ff,
     accent_wash: 0x1a263b,
     text_selection: 0x283e63,
     primary: 0x7aa2ff,
@@ -132,6 +138,7 @@ const LUMEN_LIGHT: Palette = Palette {
     selected: 0xf2e3eb,
     nav_selected: 0x15051010,
     accent: 0x2459ba,
+    link: 0x2459ba,
     accent_wash: 0xf2e3eb,
     text_selection: 0xe6d3dd,
     primary: 0x2459ba,
@@ -161,6 +168,7 @@ const LUMEN_DARK: Palette = Palette {
     selected: 0x2b182a,
     nav_selected: 0xfff3f224,
     accent: 0x7aa2ff,
+    link: 0x7aa2ff,
     accent_wash: 0x2b182a,
     text_selection: 0x3d243b,
     primary: 0x7aa2ff,
@@ -190,6 +198,7 @@ const MIDNIGHT_LIGHT: Palette = Palette {
     selected: 0xe4ecfb,
     nav_selected: 0x10182812,
     accent: 0x2459ba,
+    link: 0x2459ba,
     accent_wash: 0xe4ecfb,
     text_selection: 0xd6e2f7,
     primary: 0x2459ba,
@@ -219,6 +228,7 @@ const MIDNIGHT_DARK: Palette = Palette {
     selected: 0x1a263e,
     nav_selected: 0xf0f4ff24,
     accent: 0x7aa2ff,
+    link: 0x7aa2ff,
     accent_wash: 0x1a263e,
     text_selection: 0x283c63,
     primary: 0x7aa2ff,
@@ -248,6 +258,7 @@ const FOREST_LIGHT: Palette = Palette {
     selected: 0xe5efe8,
     nav_selected: 0x0f1f1612,
     accent: 0x2459ba,
+    link: 0x2459ba,
     accent_wash: 0xe5efe8,
     text_selection: 0xd6e6dc,
     primary: 0x2459ba,
@@ -277,6 +288,7 @@ const FOREST_DARK: Palette = Palette {
     selected: 0x192a22,
     nav_selected: 0xf0faf324,
     accent: 0x7aa2ff,
+    link: 0x7aa2ff,
     accent_wash: 0x192a22,
     text_selection: 0x274034,
     primary: 0x7aa2ff,
@@ -332,6 +344,7 @@ fn build_palette(dark: bool, preset: ThemePreset, accent: AccentColor) -> Palett
     let accent_color = accent_swatch(accent, dark);
     let wash = mix(accent_color, palette.pane, if dark { 0.14 } else { 0.09 });
     palette.accent = accent_color;
+    palette.link = accent_color;
     palette.primary = accent_color;
     palette.primary_hover = if dark {
         mix(0xffffff, accent_color, 0.20)
@@ -359,6 +372,133 @@ static PALETTES: LazyLock<[[[Palette; 7]; 4]; 2]> = LazyLock::new(|| {
     })
 });
 
+#[derive(Default)]
+struct CustomPaletteState {
+    active: Option<(Palette, Palette)>,
+    preview: Option<(bool, Palette)>,
+}
+
+static CUSTOM_PALETTE: LazyLock<RwLock<CustomPaletteState>> =
+    LazyLock::new(|| RwLock::new(CustomPaletteState::default()));
+
+/// Converts a user-defined 12-color custom palette into a full GPUI semantic palette,
+/// enforcing a minimum 3:1 control-border edge against the pane surface.
+pub fn palette_from_custom(custom: &CustomPalette, dark: bool) -> Palette {
+    let base = if dark { DARK } else { LIGHT };
+    let canvas = custom.color_u32(PaletteField::Canvas);
+    let surface = custom.color_u32(PaletteField::Surface);
+    let raised = custom.color_u32(PaletteField::Raised);
+    let text = custom.color_u32(PaletteField::Text);
+    let secondary_text = custom.color_u32(PaletteField::SecondaryText);
+    let muted_text = custom.color_u32(PaletteField::MutedText);
+    let accent = custom.color_u32(PaletteField::Accent);
+    let link = custom.color_u32(PaletteField::Link);
+    let border = custom.color_u32(PaletteField::Border);
+    let danger = custom.color_u32(PaletteField::Danger);
+    let reason = custom.color_u32(PaletteField::Reason);
+
+    let edge = if contrast_ratio_u32(border, surface) >= contrast_ratio_u32(muted_text, surface) {
+        border
+    } else {
+        muted_text
+    };
+    let control_border = if contrast_ratio_u32(edge, surface) >= 3.0 {
+        edge
+    } else {
+        text
+    };
+
+    let primary_ink = if contrast_ratio_u32(0xffffff, accent) >= contrast_ratio_u32(0x0b0c0e, accent)
+    {
+        0xffffff
+    } else {
+        0x0b0c0e
+    };
+    let primary_hover = if dark {
+        mix(0xffffff, accent, 0.20)
+    } else {
+        mix(0x000000, accent, 0.18)
+    };
+    let wash = mix(accent, surface, if dark { 0.14 } else { 0.09 });
+    let soft = mix(text, surface, if dark { 0.06 } else { 0.035 });
+    let control_hover = mix(text, surface, if dark { 0.08 } else { 0.05 });
+    let nav_ink = if contrast_ratio_u32(secondary_text, canvas) >= 4.5 {
+        secondary_text
+    } else if contrast_ratio_u32(text, canvas) >= 4.5 {
+        text
+    } else if contrast_ratio_u32(0xffffff, canvas) >= contrast_ratio_u32(0x1d1d1f, canvas) {
+        0xffffff
+    } else {
+        0x1d1d1f
+    };
+    let nav_alpha: u32 = if contrast_ratio_u32(0xffffff, canvas)
+        >= contrast_ratio_u32(0x1d1d1f, canvas)
+    {
+        0x24
+    } else {
+        0x10
+    };
+    let mut category_ink = base.category_ink;
+    category_ink[0] = link;
+    category_ink[5] = reason;
+
+    Palette {
+        frame: canvas,
+        pane: surface,
+        raised,
+        soft,
+        ink: text,
+        body_ink: text,
+        nav_ink,
+        read_ink: secondary_text,
+        muted: muted_text,
+        rule: border,
+        selected: wash,
+        nav_selected: (nav_ink << 8) | nav_alpha,
+        accent,
+        link,
+        accent_wash: wash,
+        text_selection: mix(accent, surface, if dark { 0.24 } else { 0.18 }),
+        primary: accent,
+        primary_hover,
+        primary_ink,
+        control_border,
+        quiet_border: border,
+        control_disabled: muted_text,
+        control_hover,
+        category_ink,
+        danger,
+        success: base.success,
+        warning: base.warning,
+    }
+}
+
+pub fn set_custom_theme(theme: Option<&CustomTheme>) {
+    if let Ok(mut state) = CUSTOM_PALETTE.write() {
+        state.active = theme.map(|t| {
+            (
+                palette_from_custom(&t.palettes.dark, true),
+                palette_from_custom(&t.palettes.light, false),
+            )
+        });
+    }
+}
+
+pub fn set_preview_palette(preview: Option<(ThemeScheme, &CustomPalette)>) {
+    if let Ok(mut state) = CUSTOM_PALETTE.write() {
+        state.preview = preview.map(|(scheme, custom)| {
+            let dark = scheme.is_dark();
+            (dark, palette_from_custom(custom, dark))
+        });
+    }
+}
+
+pub fn clear_preview() {
+    if let Ok(mut state) = CUSTOM_PALETTE.write() {
+        state.preview = None;
+    }
+}
+
 pub fn set_keyboard_focus(visible: bool) -> bool {
     KEYBOARD_FOCUS.swap(visible, Ordering::Relaxed) != visible
 }
@@ -381,6 +521,11 @@ pub fn pointer_modality() -> impl gpui::IntoElement {
 }
 
 pub fn is_dark() -> bool {
+    if let Ok(state) = CUSTOM_PALETTE.read()
+        && let Some((preview_dark, _)) = state.preview
+    {
+        return preview_dark;
+    }
     DARK_MODE.load(Ordering::Relaxed)
 }
 pub fn set_dark(dark: bool) {
@@ -434,8 +579,20 @@ pub fn apply_appearance(prefs: AppearancePrefs, system_dark: bool) {
 pub fn palette_for(dark: bool, preset: ThemePreset, accent: AccentColor) -> &'static Palette {
     &PALETTES[dark as usize][preset.index()][accent.index()]
 }
-pub fn palette() -> &'static Palette {
-    palette_for(is_dark(), preset(), accent())
+pub fn palette() -> Palette {
+    if let Ok(state) = CUSTOM_PALETTE.read() {
+        if let Some((_, preview)) = state.preview {
+            return preview;
+        }
+        if let Some((dark_pal, light_pal)) = state.active {
+            return if DARK_MODE.load(Ordering::Relaxed) {
+                dark_pal
+            } else {
+                light_pal
+            };
+        }
+    }
+    *palette_for(DARK_MODE.load(Ordering::Relaxed), preset(), accent())
 }
 
 /// Keep the outer window frame opaque by default on all platforms (Windows,
@@ -1056,7 +1213,6 @@ mod tests {
             }
         }
     }
-
     #[test]
     fn frame_fill_alpha_scales_with_transparency_and_opacity() {
         assert_eq!(frame_fill_alpha(WindowTransparency::Off, 0), 0xff);
@@ -1071,6 +1227,52 @@ mod tests {
         assert_eq!(
             frame_fill_alpha(WindowTransparency::Glass, 200),
             frame_fill_alpha(WindowTransparency::Glass, 100)
+        );
+    }
+
+    #[test]
+    fn pale_custom_palette_falls_back_to_text_for_control_border() {
+        let mut pale = emc2_gpui_prototype::custom_themes::generate_palette(
+            "#eef0f8",
+            "#3456bc",
+            ThemeScheme::Light,
+        )
+        .unwrap();
+        pale.surface = "#fff3f2".to_owned();
+        pale.border = "#efe2e5".to_owned();
+        pale.muted_text = "#ece4e6".to_owned();
+        let resolved = palette_from_custom(&pale, false);
+        assert!(contrast_ratio_u32(resolved.control_border, resolved.pane) >= 3.0);
+        assert_eq!(resolved.control_border, resolved.ink);
+    }
+
+    #[test]
+    fn custom_theme_preview_overrides_active_palette_and_clears() {
+        let custom = emc2_gpui_prototype::custom_themes::generate_palette(
+            "#1a1b26",
+            "#7aa2f7",
+            ThemeScheme::Dark,
+        )
+        .unwrap();
+        set_preview_palette(Some((ThemeScheme::Dark, &custom)));
+        assert!(is_dark());
+        assert_eq!(palette().frame, 0x1a1b26);
+        assert_eq!(palette().accent, 0x7aa2f7);
+        clear_preview();
+    }
+
+    #[test]
+    fn black_light_canvas_keeps_sidebar_nav_ink_readable() {
+        let custom = emc2_gpui_prototype::custom_themes::generate_palette(
+            "#000000",
+            "#3456bc",
+            ThemeScheme::Light,
+        )
+        .unwrap();
+        let resolved = palette_from_custom(&custom, false);
+        assert!(
+            contrast_ratio_u32(resolved.nav_ink, resolved.frame) >= 4.5,
+            "sidebar nav_ink must stay readable on a black Light-mode frame"
         );
     }
 }

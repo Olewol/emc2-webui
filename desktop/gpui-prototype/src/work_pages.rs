@@ -263,6 +263,7 @@ impl Inbox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_theme_dialog(cx);
         self.settings_page = None;
         self.work_page = Some(page);
         self.confirm_trash = None;

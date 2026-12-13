@@ -10,12 +10,14 @@ mod logos;
 mod notifications;
 mod phone;
 mod sorting;
+mod theme_editor;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) use accounts::AccountRename;
 
 use emc2_gpui_prototype::{
+    custom_themes::{MAX_THEME_FILE_BYTES, MAX_THEME_NAME_LEN, PaletteField},
     mail::{
         AgentGrant, HistoryProgress, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView,
     },
@@ -68,15 +70,22 @@ pub(crate) enum SettingsField {
     GoogleClientId,
     GoogleClientSecret,
     JevApiKey,
+    CustomThemeName,
+    CustomThemeColor(PaletteField),
+    ImportThemeJson,
 }
 
 impl SettingsField {
     fn multiline(&self) -> bool {
-        matches!(self, Self::Signature(_) | Self::TemplateBody)
+        matches!(
+            self,
+            Self::Signature(_) | Self::TemplateBody | Self::ImportThemeJson
+        )
     }
 
     fn max_chars(&self) -> usize {
         match self {
+            Self::ImportThemeJson => MAX_THEME_FILE_BYTES,
             Self::TemplateBody => 50_000,
             Self::Signature(_) => 10_000,
             Self::GoogleClientId | Self::GoogleClientSecret | Self::JevApiKey => 2_000,
@@ -84,6 +93,8 @@ impl SettingsField {
             Self::RuleInstruction => 500,
             Self::RuleSender => 320,
             Self::TemplateName | Self::SavedViewRename | Self::AgentName | Self::AccountName => 80,
+            Self::CustomThemeName => MAX_THEME_NAME_LEN,
+            Self::CustomThemeColor(_) => 7,
         }
     }
 }
@@ -179,6 +190,8 @@ pub(crate) struct SettingsState {
     // Phone access
     pub phone_access: Option<PhoneAccessStatus>,
     pub phone_loading: bool,
+    // Custom theme editor / import / delete dialog
+    pub theme_dialog: Option<theme_editor::ThemeDialog>,
 }
 
 impl SettingsState {
@@ -217,6 +230,7 @@ impl SettingsState {
             jev_api_key: String::new(),
             phone_access: None,
             phone_loading: false,
+            theme_dialog: None,
         }
     }
 
@@ -255,6 +269,9 @@ impl Inbox {
             self.settings_pages.history.push(section);
             self.settings_pages.history_index = self.settings_pages.history.len() - 1;
         }
+        if section != Section::Appearance {
+            self.close_theme_dialog(cx);
+        }
         self.settings_page = Some(section);
         self.settings_pages.clear_feedback();
         self.load_settings_section(section, cx);
@@ -265,6 +282,9 @@ impl Inbox {
         if self.settings_pages.can_go_back() {
             self.settings_pages.history_index -= 1;
             let section = self.settings_pages.history[self.settings_pages.history_index];
+            if section != Section::Appearance {
+                self.close_theme_dialog(cx);
+            }
             self.settings_page = Some(section);
             self.settings_pages.clear_feedback();
             self.load_settings_section(section, cx);
@@ -276,6 +296,9 @@ impl Inbox {
         if self.settings_pages.can_go_forward() {
             self.settings_pages.history_index += 1;
             let section = self.settings_pages.history[self.settings_pages.history_index];
+            if section != Section::Appearance {
+                self.close_theme_dialog(cx);
+            }
             self.settings_page = Some(section);
             self.settings_pages.clear_feedback();
             self.load_settings_section(section, cx);
@@ -361,36 +384,48 @@ impl Inbox {
         let Some(target) = self.settings_field_mut(&field) else {
             return false;
         };
+        let mut text_changed = false;
         if key.key == "backspace" {
-            target.pop();
+            text_changed = target.pop().is_some();
         } else if key.key == "enter" {
             if multiline && target.chars().count() < max_chars {
                 target.push('\n');
+                text_changed = true;
             } else {
                 self.settings_pages.active_field = None;
             }
         } else if key.modifiers.secondary() && key.key == "a" {
+            text_changed = !target.is_empty();
             target.clear();
         } else if key.modifiers.secondary() && key.key == "v" {
             if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                let before = target.len();
                 let remaining = max_chars.saturating_sub(target.chars().count());
                 target.extend(
                     text.chars()
                         .filter(|c| !c.is_control() || (multiline && *c == '\n'))
                         .take(remaining),
                 );
+                text_changed = target.len() != before;
             }
         } else if !key.modifiers.control && !key.modifiers.platform && !key.modifiers.alt {
             if let Some(text) = &key.key_char {
+                let before = target.len();
                 let remaining = max_chars.saturating_sub(target.chars().count());
                 target.extend(
                     text.chars()
                         .filter(|c| !c.is_control() || (multiline && *c == '\n'))
                         .take(remaining),
                 );
+                text_changed = target.len() != before;
             }
         } else {
             return false;
+        }
+        if text_changed
+            && let SettingsField::CustomThemeColor(palette_field) = field
+        {
+            self.on_custom_theme_color_changed(palette_field, cx);
         }
         cx.stop_propagation();
         cx.notify();
@@ -438,6 +473,22 @@ impl Inbox {
                 Some(&mut self.settings_pages.google_client_secret)
             }
             SettingsField::JevApiKey => Some(&mut self.settings_pages.jev_api_key),
+            SettingsField::CustomThemeName => match &mut self.settings_pages.theme_dialog {
+                Some(theme_editor::ThemeDialog::Editor(editor)) => Some(&mut editor.theme.name),
+                _ => None,
+            },
+            SettingsField::CustomThemeColor(palette_field) => {
+                match &mut self.settings_pages.theme_dialog {
+                    Some(theme_editor::ThemeDialog::Editor(editor)) => {
+                        Some(editor.color_input_mut(*palette_field))
+                    }
+                    _ => None,
+                }
+            }
+            SettingsField::ImportThemeJson => match &mut self.settings_pages.theme_dialog {
+                Some(theme_editor::ThemeDialog::Import(import)) => Some(&mut import.json),
+                _ => None,
+            },
         }
     }
 

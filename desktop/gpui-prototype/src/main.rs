@@ -42,6 +42,7 @@ use std::{
 
 use emc2_gpui_prototype::{
     account::{imap_provider, imap_setup},
+    custom_themes::CustomThemeLibrary,
     mail::{Account, MailAction, MailApi, MailView, Snapshot, Summary, Undo},
     mail_date,
     reader_model::{Reader, ReaderSettings},
@@ -139,6 +140,7 @@ struct Inbox {
     work_page: Option<WorkPage>,
     work: work_pages::WorkState,
     sidebar: SidebarLayout,
+    custom_themes: CustomThemeLibrary,
     system_dark: bool,
     update_channel: UpdateChannel,
     update_status: UpdateStatus,
@@ -235,6 +237,10 @@ fn sidebar_file(preference: &Path) -> PathBuf {
     preference.with_file_name("gpui-sidebar")
 }
 
+fn custom_themes_file(preference: &Path) -> PathBuf {
+    preference.with_file_name("gpui-custom-themes.json")
+}
+
 fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -270,7 +276,13 @@ impl Inbox {
             .and_then(|path| fs::read_to_string(sidebar_file(path)).ok())
             .map(|text| SidebarLayout::parse(&text))
             .unwrap_or_default();
+        let custom_themes = preference
+            .as_deref()
+            .and_then(|path| fs::read_to_string(custom_themes_file(path)).ok())
+            .map(|text| CustomThemeLibrary::parse_json(&text))
+            .unwrap_or_default();
         theme::apply_appearance(sidebar.appearance, system_dark);
+        theme::set_custom_theme(custom_themes.active_theme());
         if let Some(dark) = launch_appearance_override() {
             theme::set_dark(dark);
         }
@@ -453,6 +465,7 @@ impl Inbox {
             work_page: None,
             work: work_pages::WorkState::new(now_millis()),
             sidebar,
+            custom_themes,
             system_dark,
             update_channel,
             update_status: UpdateStatus::Idle,
@@ -633,6 +646,17 @@ impl Inbox {
         cx.notify();
     }
 
+    fn save_custom_themes(&self) -> bool {
+        let Some(path) = &self.preference else {
+            return true;
+        };
+        emc2_gpui_prototype::custom_themes::write_file_atomically(
+            &custom_themes_file(path),
+            &self.custom_themes.serialize_json(),
+        )
+        .is_ok()
+    }
+
     fn save_appearance(&mut self, cx: &mut Context<Self>) {
         self.save_sidebar();
         cx.refresh_windows();
@@ -647,7 +671,20 @@ impl Inbox {
     fn set_theme_preset(&mut self, preset: ThemePreset, cx: &mut Context<Self>) {
         self.sidebar.appearance.theme = preset;
         theme::set_preset(preset);
+        if self.custom_themes.active_id.take().is_some() {
+            theme::set_custom_theme(None);
+            let _ = self.save_custom_themes();
+        }
         self.save_appearance(cx);
+    }
+
+    fn set_custom_theme(&mut self, id: String, cx: &mut Context<Self>) {
+        if let Some(theme) = self.custom_themes.get(&id).cloned() {
+            self.custom_themes.active_id = Some(id);
+            theme::set_custom_theme(Some(&theme));
+            let _ = self.save_custom_themes();
+            cx.refresh_windows();
+        }
     }
 
     fn set_accent_color(&mut self, accent: AccentColor, cx: &mut Context<Self>) {
@@ -737,6 +774,8 @@ impl Inbox {
             self.work_page = None;
             self.confirm_trash = None;
             self.select_settings_section(Section::Accounts, cx);
+        } else {
+            self.close_theme_dialog(cx);
         }
         self.focus.focus(window);
         cx.notify();
@@ -856,6 +895,7 @@ impl Inbox {
     }
 
     fn display_view(&mut self, view: MailView, cx: &mut Context<Self>) {
+        self.close_theme_dialog(cx);
         self.settings_page = None;
         self.work_page = None;
         self.close_reader();
