@@ -20,8 +20,12 @@ export function ciVersion(version, env, tags = [], sourceTags = []) {
     return env.EMC2_RELEASE_VERSION;
   }
   if (ref?.startsWith("refs/tags/") || /^v\d+\.\d+\.\d+$/.test(ref ?? "")) {
-    assert.ok(ref === `v${version}` || ref === `refs/tags/v${version}`, "Release tag must match package.json");
-    return version;
+    const tag = ref.startsWith("refs/tags/") ? ref.slice("refs/tags/".length) : ref;
+    if (tag === `v${version}`) return version;
+    if (/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) && sourceTags.includes(tag) && releaseVersion(version, tags, sourceTags) === tag.slice(1)) {
+      return tag.slice(1);
+    }
+    assert.fail("Release tag must match package.json or the highest stable tag at HEAD");
   }
   for (const key of ["GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"])
     assert.match(env[key] ?? "", /^[1-9]\d*$/, `${key} must be a positive integer`);
@@ -37,7 +41,13 @@ if (import.meta.main) {
     const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
     assert.equal(process.env.EMC2_BUILD_REF || process.env.GITHUB_REF, head, "Automatic release source must match HEAD");
   }
-  const { tags, sourceTags } = process.env.EMC2_RELEASE_VERSION && !process.env.EMC2_NIGHTLY_VERSION ? releaseTags() : { tags: [], sourceTags: [] };
+  const ref = process.env.EMC2_BUILD_REF || process.env.GITHUB_REF;
+  const tag = ref?.startsWith("refs/tags/") ? ref.slice("refs/tags/".length) : ref;
+  const needsTags = !process.env.EMC2_NIGHTLY_VERSION && (
+    Boolean(process.env.EMC2_RELEASE_VERSION) ||
+    (/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag ?? "") && tag !== `v${pkg.version}`)
+  );
+  const { tags, sourceTags } = needsTags ? releaseTags() : { tags: [], sourceTags: [] };
   const version = ciVersion(pkg.version, process.env, tags, sourceTags);
   for (const key of ["GITHUB_RUN_NUMBER", "GITHUB_RUN_ATTEMPT"])
     assert.match(process.env[key] ?? "", /^[1-9]\d*$/, `${key} must be a positive integer`);

@@ -113,10 +113,17 @@ test("tags on another commit advance selection and cannot authorize an older bui
   fixture.assertStamped("0.1.14", "1");
 });
 
-test("manual builds still reject automatic tags whose version differs from source", (t) => {
+test("manual builds accept an automatic stable tag at HEAD above package.json and reject mismatched tags", (t) => {
   const fixture = releaseFixture(t);
   fixture.git("tag", "v0.1.13");
-  assert.throws(() => fixture.stamp("", { EMC2_BUILD_REF: "refs/tags/v0.1.13" }));
+  fixture.stamp("", { EMC2_BUILD_REF: "refs/tags/v0.1.13" });
+  fixture.assertStamped("0.1.13", "1");
+
+  fixture.restore();
+  fixture.git("tag", "v0.1.14", fixture.previous);
+  assert.throws(() => fixture.stamp("", { EMC2_BUILD_REF: "refs/tags/v0.1.14" }), /Release tag must match/);
+  assert.throws(() => fixture.stamp("", { EMC2_BUILD_REF: "refs/tags/v0.1.9" }), /Release tag must match/);
+  assert.throws(() => fixture.stamp("", { EMC2_BUILD_REF: "refs/tags/v0.1.99" }), /Release tag must match/);
   fixture.assertUnchanged();
 });
 
