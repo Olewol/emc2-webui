@@ -536,9 +536,8 @@ impl Inbox {
                         },
                         &self.appearance_focus,
                     )
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        theme::set_dark(!theme::is_dark());
-                        cx.refresh_windows();
+                    .on_click(cx.listener(|inbox, _, _, cx| {
+                        inbox.toggle_appearance_mode(cx);
                     })),
                 )
                 .children(

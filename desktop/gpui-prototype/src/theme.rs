@@ -1,8 +1,12 @@
 use std::{
     borrow::Cow,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+    },
 };
 
+use emc2_gpui_prototype::sidebar_layout::{AccentColor, AppearancePrefs, ThemePreset};
 use gpui::{
     AssetSource, BoxShadow, Div, Hsla, ParentElement, SharedString, Styled, point, px, rgb, rgba,
     svg,
@@ -101,9 +105,252 @@ pub const DARK: Palette = Palette {
 // The prototype has one native window; resolving at render time also updates
 // independently rendered text inputs, icons, tooltips and hover callbacks.
 static DARK_MODE: AtomicBool = AtomicBool::new(false);
+static THEME_PRESET: AtomicU8 = AtomicU8::new(1); // ThemePreset::Graphite
+static ACCENT_COLOR: AtomicU8 = AtomicU8::new(1); // AccentColor::Blue
 // Like appearance, input modality belongs to the single native window. A
 // pointer click (including programmatic focus after it) must not draw a halo.
 static KEYBOARD_FOCUS: AtomicBool = AtomicBool::new(false);
+
+const LUMEN_LIGHT: Palette = Palette {
+    frame: 0xf8e8e8,
+    pane: 0xfff7f6,
+    raised: 0xfffcfb,
+    soft: 0xf5e8e8,
+    ink: 0x181016,
+    body_ink: 0x2d2028,
+    nav_ink: 0x261a22,
+    read_ink: 0x4a3a44,
+    muted: 0x624e5a,
+    rule: 0xeadcde,
+    selected: 0xf2e3eb,
+    nav_selected: 0x15051010,
+    accent: 0x2459ba,
+    accent_wash: 0xf2e3eb,
+    text_selection: 0xe6d3dd,
+    primary: 0x2459ba,
+    primary_hover: 0x1c499c,
+    primary_ink: 0xffffff,
+    control_border: 0x826d79,
+    quiet_border: 0xeadcde,
+    control_disabled: 0x6b5763,
+    control_hover: 0xf2e3e3,
+    category_ink: LIGHT.category_ink,
+    danger: 0xb4233c,
+    success: 0x216a4c,
+    warning: 0x8a5812,
+};
+
+const LUMEN_DARK: Palette = Palette {
+    frame: 0x150510,
+    pane: 0x1a0914,
+    raised: 0x24121e,
+    soft: 0x2c1724,
+    ink: 0xfff3f2,
+    body_ink: 0xf0dfe2,
+    nav_ink: 0xe8d4dc,
+    read_ink: 0xc8b2bc,
+    muted: 0xa88f9b,
+    rule: 0x36202e,
+    selected: 0x2b182a,
+    nav_selected: 0xfff3f224,
+    accent: 0x7aa2ff,
+    accent_wash: 0x2b182a,
+    text_selection: 0x3d243b,
+    primary: 0x7aa2ff,
+    primary_hover: 0x96b6ff,
+    primary_ink: 0x150510,
+    control_border: 0x856d79,
+    quiet_border: 0x3a2432,
+    control_disabled: 0x9b838f,
+    control_hover: 0x36202d,
+    category_ink: DARK.category_ink,
+    danger: 0xf28b9c,
+    success: 0x7fd4a8,
+    warning: 0xe8b974,
+};
+
+const MIDNIGHT_LIGHT: Palette = Palette {
+    frame: 0xe1e7f3,
+    pane: 0xfdfdff,
+    raised: 0xffffff,
+    soft: 0xedf1fa,
+    ink: 0x141824,
+    body_ink: 0x262c3b,
+    nav_ink: 0x1f2533,
+    read_ink: 0x414859,
+    muted: 0x565e70,
+    rule: 0xdce2ef,
+    selected: 0xe4ecfb,
+    nav_selected: 0x10182812,
+    accent: 0x2459ba,
+    accent_wash: 0xe4ecfb,
+    text_selection: 0xd6e2f7,
+    primary: 0x2459ba,
+    primary_hover: 0x1c499c,
+    primary_ink: 0xffffff,
+    control_border: 0x737c8f,
+    quiet_border: 0xdce2ef,
+    control_disabled: 0x626a7d,
+    control_hover: 0xe6ecf7,
+    category_ink: LIGHT.category_ink,
+    danger: 0xb4233c,
+    success: 0x216a4c,
+    warning: 0x8a5812,
+};
+
+const MIDNIGHT_DARK: Palette = Palette {
+    frame: 0x050813,
+    pane: 0x0e1017,
+    raised: 0x171a24,
+    soft: 0x1e2230,
+    ink: 0xf2f5fc,
+    body_ink: 0xd8deeb,
+    nav_ink: 0xdfe4f0,
+    read_ink: 0xb9c0d1,
+    muted: 0x949db0,
+    rule: 0x252a3a,
+    selected: 0x1a263e,
+    nav_selected: 0xf0f4ff24,
+    accent: 0x7aa2ff,
+    accent_wash: 0x1a263e,
+    text_selection: 0x283c63,
+    primary: 0x7aa2ff,
+    primary_hover: 0x96b6ff,
+    primary_ink: 0x050813,
+    control_border: 0x6f788c,
+    quiet_border: 0x292f40,
+    control_disabled: 0x8891a6,
+    control_hover: 0x252b3b,
+    category_ink: DARK.category_ink,
+    danger: 0xf28b9c,
+    success: 0x7fd4a8,
+    warning: 0xe8b974,
+};
+
+const FOREST_LIGHT: Palette = Palette {
+    frame: 0xdfeae3,
+    pane: 0xfdfefd,
+    raised: 0xffffff,
+    soft: 0xecf3ee,
+    ink: 0x141f18,
+    body_ink: 0x26352c,
+    nav_ink: 0x1e2c24,
+    read_ink: 0x3f5046,
+    muted: 0x4d5f54,
+    rule: 0xd8e4dc,
+    selected: 0xe5efe8,
+    nav_selected: 0x0f1f1612,
+    accent: 0x2459ba,
+    accent_wash: 0xe5efe8,
+    text_selection: 0xd6e6dc,
+    primary: 0x2459ba,
+    primary_hover: 0x1c499c,
+    primary_ink: 0xffffff,
+    control_border: 0x6e8075,
+    quiet_border: 0xd8e4dc,
+    control_disabled: 0x5e7065,
+    control_hover: 0xe4efe8,
+    category_ink: LIGHT.category_ink,
+    danger: 0xb4233c,
+    success: 0x216a4c,
+    warning: 0x8a5812,
+};
+
+const FOREST_DARK: Palette = Palette {
+    frame: 0x040906,
+    pane: 0x0d120f,
+    raised: 0x161d19,
+    soft: 0x1d2621,
+    ink: 0xf2f7f4,
+    body_ink: 0xd8e3dc,
+    nav_ink: 0xdfe8e2,
+    read_ink: 0xb7c7bd,
+    muted: 0x91a398,
+    rule: 0x243029,
+    selected: 0x192a22,
+    nav_selected: 0xf0faf324,
+    accent: 0x7aa2ff,
+    accent_wash: 0x192a22,
+    text_selection: 0x274034,
+    primary: 0x7aa2ff,
+    primary_hover: 0x96b6ff,
+    primary_ink: 0x040906,
+    control_border: 0x6d7f74,
+    quiet_border: 0x28362e,
+    control_disabled: 0x85978c,
+    control_hover: 0x243029,
+    category_ink: DARK.category_ink,
+    danger: 0xf28b9c,
+    success: 0x7fd4a8,
+    warning: 0xe8b974,
+};
+
+pub fn accent_swatch(accent: AccentColor, dark: bool) -> u32 {
+    match (accent, dark) {
+        (AccentColor::Energy, false) => 0xa50685,
+        (AccentColor::Energy, true) => 0xf078d0,
+        (AccentColor::Blue, false) => LIGHT.accent,
+        (AccentColor::Blue, true) => DARK.accent,
+        (AccentColor::Purple, false) => 0x6d35d4,
+        (AccentColor::Purple, true) => 0xb39dff,
+        (AccentColor::Pink, false) => 0xb91c63,
+        (AccentColor::Pink, true) => 0xf786bf,
+        (AccentColor::Orange, false) => 0xb84309,
+        (AccentColor::Orange, true) => 0xfb9c52,
+        (AccentColor::Green, false) => 0x16793b,
+        (AccentColor::Green, true) => 0x5ee08e,
+        (AccentColor::Graphite, false) => 0x4e525c,
+        (AccentColor::Graphite, true) => 0xb4b8c2,
+    }
+}
+
+fn base_palette(dark: bool, preset: ThemePreset) -> Palette {
+    match (preset, dark) {
+        (ThemePreset::Lumen, false) => LUMEN_LIGHT,
+        (ThemePreset::Lumen, true) => LUMEN_DARK,
+        (ThemePreset::Graphite, false) => LIGHT,
+        (ThemePreset::Graphite, true) => DARK,
+        (ThemePreset::Midnight, false) => MIDNIGHT_LIGHT,
+        (ThemePreset::Midnight, true) => MIDNIGHT_DARK,
+        (ThemePreset::Forest, false) => FOREST_LIGHT,
+        (ThemePreset::Forest, true) => FOREST_DARK,
+    }
+}
+
+fn build_palette(dark: bool, preset: ThemePreset, accent: AccentColor) -> Palette {
+    if preset == ThemePreset::Graphite && accent == AccentColor::Blue {
+        return if dark { DARK } else { LIGHT };
+    }
+    let mut palette = base_palette(dark, preset);
+    let accent_color = accent_swatch(accent, dark);
+    let wash = mix(accent_color, palette.pane, if dark { 0.14 } else { 0.09 });
+    palette.accent = accent_color;
+    palette.primary = accent_color;
+    palette.primary_hover = if dark {
+        mix(0xffffff, accent_color, 0.20)
+    } else {
+        mix(0x000000, accent_color, 0.18)
+    };
+    palette.primary_ink = if dark { palette.frame } else { 0xffffff };
+    palette.selected = wash;
+    palette.accent_wash = wash;
+    palette.text_selection = mix(accent_color, palette.pane, if dark { 0.24 } else { 0.18 });
+    palette.category_ink[0] = accent_color;
+    palette
+}
+
+static PALETTES: LazyLock<[[[Palette; 7]; 4]; 2]> = LazyLock::new(|| {
+    std::array::from_fn(|dark_idx| {
+        let dark = dark_idx == 1;
+        std::array::from_fn(|preset_idx| {
+            let preset = ThemePreset::from_index(preset_idx);
+            std::array::from_fn(|accent_idx| {
+                let accent = AccentColor::from_index(accent_idx);
+                build_palette(dark, preset, accent)
+            })
+        })
+    })
+});
 
 pub fn set_keyboard_focus(visible: bool) -> bool {
     KEYBOARD_FOCUS.swap(visible, Ordering::Relaxed) != visible
@@ -132,8 +379,28 @@ pub fn is_dark() -> bool {
 pub fn set_dark(dark: bool) {
     DARK_MODE.store(dark, Ordering::Relaxed);
 }
+pub fn preset() -> ThemePreset {
+    ThemePreset::from_index(THEME_PRESET.load(Ordering::Relaxed) as usize)
+}
+pub fn set_preset(preset: ThemePreset) {
+    THEME_PRESET.store(preset.index() as u8, Ordering::Relaxed);
+}
+pub fn accent() -> AccentColor {
+    AccentColor::from_index(ACCENT_COLOR.load(Ordering::Relaxed) as usize)
+}
+pub fn set_accent(accent: AccentColor) {
+    ACCENT_COLOR.store(accent.index() as u8, Ordering::Relaxed);
+}
+pub fn apply_appearance(prefs: AppearancePrefs, system_dark: bool) {
+    set_dark(prefs.mode.resolve_dark(system_dark));
+    set_preset(prefs.theme);
+    set_accent(prefs.accent);
+}
+pub fn palette_for(dark: bool, preset: ThemePreset, accent: AccentColor) -> &'static Palette {
+    &PALETTES[dark as usize][preset.index()][accent.index()]
+}
 pub fn palette() -> &'static Palette {
-    if is_dark() { &DARK } else { &LIGHT }
+    palette_for(is_dark(), preset(), accent())
 }
 
 /// Keep the outer window frame opaque on all platforms (Windows, macOS, Linux).
@@ -574,6 +841,132 @@ mod tests {
                 luminance(DARK.soft) > luminance(DARK.pane),
                 "dark active segment must lift above recessed pane track"
             );
+        }
+    }
+
+    #[test]
+    fn default_graphite_blue_matches_canonical_palettes() {
+        let light = palette_for(false, ThemePreset::Graphite, AccentColor::Blue);
+        assert_eq!(light.frame, LIGHT.frame);
+        assert_eq!(light.pane, LIGHT.pane);
+        assert_eq!(light.accent, LIGHT.accent);
+        assert_eq!(light.primary, LIGHT.primary);
+        assert_eq!(light.primary_hover, LIGHT.primary_hover);
+        assert_eq!(light.selected, LIGHT.selected);
+
+        let dark = palette_for(true, ThemePreset::Graphite, AccentColor::Blue);
+        assert_eq!(dark.frame, DARK.frame);
+        assert_eq!(dark.pane, DARK.pane);
+        assert_eq!(dark.accent, DARK.accent);
+        assert_eq!(dark.primary, DARK.primary);
+        assert_eq!(dark.primary_hover, DARK.primary_hover);
+        assert_eq!(dark.selected, DARK.selected);
+    }
+
+    #[test]
+    fn all_preset_and_accent_palettes_meet_aa() {
+        let contrast = |fg, bg| {
+            let (fg, bg) = (luminance(fg), luminance(bg));
+            (fg.max(bg) + 0.05) / (fg.min(bg) + 0.05)
+        };
+        for dark in [false, true] {
+            for preset in ThemePreset::ALL {
+                for accent in AccentColor::ALL {
+                    let p = palette_for(dark, preset, accent);
+                    let tag = format!("dark={dark} preset={preset:?} accent={accent:?}");
+                    for ink in p.category_ink {
+                        assert!(
+                            contrast(ink, p.pane) >= 4.5,
+                            "{tag}: category {ink:06x} on pane {:06x} ({:.2})",
+                            p.pane,
+                            contrast(ink, p.pane)
+                        );
+                        assert!(
+                            contrast(ink, p.soft) >= 4.5,
+                            "{tag}: category {ink:06x} on soft {:06x} ({:.2})",
+                            p.soft,
+                            contrast(ink, p.soft)
+                        );
+                    }
+                    let nav_selected = mix(
+                        p.nav_selected >> 8,
+                        p.frame,
+                        (p.nav_selected & 0xff) as f32 / 255.,
+                    );
+                    for (name, fg, bg) in [
+                        ("primary_ink/primary", p.primary_ink, p.primary),
+                        ("primary_ink/primary_hover", p.primary_ink, p.primary_hover),
+                        ("ink/raised", p.ink, p.raised),
+                        ("ink/pane", p.ink, p.pane),
+                        ("ink/control_hover", p.ink, p.control_hover),
+                        ("ink/accent_wash", p.ink, p.accent_wash),
+                        ("ink/selected", p.ink, p.selected),
+                        ("ink/frame", p.ink, p.frame),
+                        ("ink/nav_selected", p.ink, nav_selected),
+                        ("nav_ink/frame", p.nav_ink, p.frame),
+                        ("nav_ink/nav_selected", p.nav_ink, nav_selected),
+                        ("control_disabled/raised", p.control_disabled, p.raised),
+                        ("control_disabled/pane", p.control_disabled, p.pane),
+                        ("muted/raised", p.muted, p.raised),
+                        ("muted/control_hover", p.muted, p.control_hover),
+                        ("muted/pane", p.muted, p.pane),
+                        ("muted/selected", p.muted, p.selected),
+                        ("muted/accent_wash", p.muted, p.accent_wash),
+                        ("muted/frame", p.muted, p.frame),
+                        ("muted/nav_selected", p.muted, nav_selected),
+                        ("read_ink/pane", p.read_ink, p.pane),
+                        ("read_ink/selected", p.read_ink, p.selected),
+                        ("read_ink/accent_wash", p.read_ink, p.accent_wash),
+                        ("accent/accent_wash", p.accent, p.accent_wash),
+                        ("body_ink/pane", p.body_ink, p.pane),
+                        ("danger/pane", p.danger, p.pane),
+                        ("success/pane", p.success, p.pane),
+                        ("warning/pane", p.warning, p.pane),
+                    ] {
+                        assert!(
+                            contrast(fg, bg) >= 4.5,
+                            "{tag}: {name} {fg:06x} on {bg:06x} ({:.2})",
+                            contrast(fg, bg)
+                        );
+                    }
+                    for (name, fg, bg) in [
+                        ("control_border/pane", p.control_border, p.pane),
+                        ("control_border/raised", p.control_border, p.raised),
+                        (
+                            "control_border/control_hover",
+                            p.control_border,
+                            p.control_hover,
+                        ),
+                        (
+                            "control_border/accent_wash",
+                            p.control_border,
+                            p.accent_wash,
+                        ),
+                        ("accent/pane", p.accent, p.pane),
+                        ("accent/control_hover", p.accent, p.control_hover),
+                        ("accent/raised", p.accent, p.raised),
+                        ("accent/selected", p.accent, p.selected),
+                        ("pane/control_border", p.pane, p.control_border),
+                    ] {
+                        assert!(
+                            contrast(fg, bg) >= 3.0,
+                            "{tag}: {name} {fg:06x} on {bg:06x} ({:.2})",
+                            contrast(fg, bg)
+                        );
+                    }
+                    if dark {
+                        assert!(
+                            luminance(p.soft) > luminance(p.pane),
+                            "{tag}: dark active segment must lift above pane"
+                        );
+                    } else {
+                        assert!(
+                            luminance(p.raised) > luminance(p.soft),
+                            "{tag}: light active segment must lift above soft track"
+                        );
+                    }
+                }
+            }
         }
     }
 }

@@ -12,7 +12,7 @@ use crate::{
     theme,
     ui::{
         ActionKind, action_button as account_action, card as settings_card, keep_pointer_focus,
-        segment_tab, segmented_group, setting_row, shortcut_hint, switch,
+        setting_row, shortcut_hint, switch,
     },
 };
 
@@ -134,11 +134,11 @@ impl Inbox {
             Section::Sorting => self.sorting_section(cx),
             Section::Branding => self.branding_section(cx),
             Section::Notifications => self.notifications_section(cx),
+            Section::Appearance => self.appearance_section(cx),
             Section::Agents => self.agents_section(cx),
             Section::Connections => self.connections_section(cx),
             Section::PhoneAccess => self.phone_access_section(cx),
             Section::Accounts
-            | Section::Appearance
             | Section::Privacy
             | Section::Interaction
             | Section::Reminders
@@ -181,31 +181,6 @@ impl Inbox {
                             )),
                         )])
                         .collect(),
-                    Section::Appearance => vec![
-                        setting_row(
-                            "Theme",
-                            Some("Light or dark appearance for this session.".into()),
-                            segmented_group([
-                                segment_tab("theme-light", "Light", None, !theme::is_dark())
-                                    .on_click(|_, _, cx| {
-                                        theme::set_dark(false);
-                                        cx.refresh_windows();
-                                    }),
-                                segment_tab("theme-dark", "Dark", None, theme::is_dark()).on_click(
-                                    |_, _, cx| {
-                                        theme::set_dark(true);
-                                        cx.refresh_windows();
-                                    },
-                                ),
-                            ]),
-                        ),
-                        setting_row(
-                            "Show sidebar",
-                            Some("Press [ to show or hide it at any time.".into()),
-                            switch("settings-sidebar", self.sidebar.open)
-                                .on_click(cx.listener(|inbox, _, _, cx| inbox.toggle_sidebar(cx))),
-                        ),
-                    ],
                     Section::Privacy => vec![
                         setting_row(
                             "Hide personal information",
@@ -359,6 +334,7 @@ impl Inbox {
                     | Section::Sorting
                     | Section::Branding
                     | Section::Notifications
+                    | Section::Appearance
                     | Section::Agents
                     | Section::Connections
                     | Section::PhoneAccess => unreachable!(),

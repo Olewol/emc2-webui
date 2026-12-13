@@ -1,6 +1,7 @@
 //! Native GPUI Settings editors backed by the Rust mail service.
 
 mod agents;
+mod appearance;
 mod compose;
 mod connections;
 mod inbox;
