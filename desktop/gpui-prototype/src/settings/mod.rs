@@ -10,6 +10,7 @@ mod logos;
 mod notifications;
 mod phone;
 mod privacy;
+mod reminders;
 mod sorting;
 mod theme_editor;
 
@@ -20,7 +21,8 @@ pub(crate) use accounts::AccountRename;
 use emc2_gpui_prototype::{
     custom_themes::{MAX_THEME_FILE_BYTES, MAX_THEME_NAME_LEN, PaletteField},
     mail::{
-        AgentGrant, HistoryProgress, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView,
+        AgentGrant, AutoLabel, AutoLabelDefinition, AutoLabelMatch, AutoLabelPreview,
+        HistoryProgress, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView,
     },
     settings_sections::Section,
 };
@@ -35,20 +37,20 @@ use crate::{
     },
 };
 
-const AUTOPILOT_TABS: [(&str, &str); 5] = [
-    ("social", "Social"),
-    ("promotions", "Promotions"),
-    ("newsletters", "Newsletters"),
-    ("transactions", "Transactions"),
-    ("updates", "Updates"),
-];
-
 const RULE_OTHER_TABS: [(&str, &str); 5] = [
     ("promotions", "Promotions"),
     ("newsletters", "Newsletters"),
     ("updates", "Updates"),
     ("social", "Social"),
     ("transactions", "Transactions"),
+];
+
+const AUTO_LABEL_TABS: [(&str, &str); 5] = [
+    ("primary", "Primary"),
+    ("transactions", "Transactions"),
+    ("updates", "Updates"),
+    ("promotions", "Promotions"),
+    ("social", "Social"),
 ];
 
 const JEV_PROVIDERS: [(&str, &str, &str); 3] = [
@@ -66,6 +68,11 @@ pub(crate) enum SettingsField {
     SavedViewRename,
     RuleSender,
     RuleInstruction,
+    AutoLabelName,
+    AutoLabelQuery,
+    AutoLabelPrompt,
+    AutoLabelExcept,
+    ReminderDefaultTime,
     AgentName,
     AccountName,
     GoogleClientId,
@@ -90,7 +97,10 @@ impl SettingsField {
     fn multiline(&self) -> bool {
         matches!(
             self,
-            Self::Signature(_) | Self::TemplateBody | Self::ImportThemeJson
+            Self::Signature(_)
+                | Self::TemplateBody
+                | Self::ImportThemeJson
+                | Self::AutoLabelPrompt
         )
     }
 
@@ -105,12 +115,13 @@ impl SettingsField {
             | Self::MicrosoftClientSecret
             | Self::MicrosoftTenantId
             | Self::JevApiKey => 2_000,
+            Self::AutoLabelPrompt => 1_000,
             Self::TemplateSubject => 998,
             Self::QuietStart | Self::QuietEnd => 5,
             Self::QuietTimeZone => 100,
             Self::NotificationSender => 254,
             Self::NotificationConversation => 200,
-            Self::RuleInstruction => 500,
+            Self::RuleInstruction | Self::AutoLabelQuery | Self::AutoLabelExcept => 500,
             Self::RuleSender => 320,
             Self::PrivacyHiddenInput | Self::PrivacyVisibleInput => {
                 emc2_gpui_prototype::privacy::PRIVACY_WORD_LENGTH_MAX
@@ -118,6 +129,8 @@ impl SettingsField {
             Self::TemplateName | Self::SavedViewRename | Self::AgentName | Self::AccountName => 80,
             Self::CustomThemeName => MAX_THEME_NAME_LEN,
             Self::CustomThemeColor(_) => 7,
+            Self::AutoLabelName => 60,
+            Self::ReminderDefaultTime => 5,
         }
     }
 }
@@ -170,6 +183,47 @@ impl Default for RuleDraft {
     }
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct AutoLabelEditor {
+    pub definition: AutoLabelDefinition,
+    pub previous: Option<(String, String)>,
+    pub preview: Option<AutoLabelPreview>,
+    pub apply_preview: bool,
+}
+
+impl AutoLabelEditor {
+    pub fn new_for_account(account_id: String) -> Self {
+        Self {
+            definition: AutoLabelDefinition {
+                account_id,
+                name: String::new(),
+                match_rule: AutoLabelMatch::Filter {
+                    query: String::new(),
+                },
+                tab: None,
+                except: None,
+            },
+            previous: None,
+            preview: None,
+            apply_preview: false,
+        }
+    }
+
+    pub fn from_existing(label: &AutoLabel) -> Self {
+        Self {
+            definition: label.definition(),
+            previous: Some((label.id.clone(), label.revision.clone())),
+            preview: None,
+            apply_preview: false,
+        }
+    }
+
+    pub fn clear_preview(&mut self) {
+        self.preview = None;
+        self.apply_preview = false;
+    }
+}
+
 pub(crate) struct SettingsState {
     pub active_field: Option<SettingsField>,
     pub busy: bool,
@@ -190,9 +244,16 @@ pub(crate) struct SettingsState {
     // Inbox saved views
     pub saved_views: Option<Vec<SavedView>>,
     pub saved_views_loading: bool,
+    pub saved_views_error: bool,
     pub renaming_view: Option<SavedViewRename>,
-    // Sorting rules
+    // Sorting rules & Auto Labels
     pub rule_draft: RuleDraft,
+    pub sorting_details_open: bool,
+    pub auto_label_editor: Option<AutoLabelEditor>,
+    // Follow-up reminders
+    pub reminder_time_draft: String,
+    pub reminder_weekdays_draft: bool,
+    pub reminder_prefs_seeded: bool,
     // Sender logos
     pub logo_sync: Option<LogoSyncResult>,
     pub logos_about_open: bool,
@@ -245,8 +306,14 @@ impl SettingsState {
             editing_template: None,
             saved_views: None,
             saved_views_loading: false,
+            saved_views_error: false,
             renaming_view: None,
             rule_draft: RuleDraft::default(),
+            sorting_details_open: false,
+            auto_label_editor: None,
+            reminder_time_draft: "09:00".to_owned(),
+            reminder_weekdays_draft: false,
+            reminder_prefs_seeded: false,
             logo_sync: None,
             logos_about_open: false,
             mcp: None,
@@ -446,6 +513,17 @@ impl Inbox {
             Section::Inbox => {
                 self.fetch_saved_views(cx);
             }
+            Section::Reminders => {
+                if let Some(snapshot) = &self.snapshot
+                    && !self.settings_pages.reminder_prefs_seeded
+                {
+                    self.settings_pages.reminder_time_draft =
+                        snapshot.reply_reminder_preferences.time.clone();
+                    self.settings_pages.reminder_weekdays_draft =
+                        snapshot.reply_reminder_preferences.weekdays_only;
+                    self.settings_pages.reminder_prefs_seeded = true;
+                }
+            }
             Section::Agents => {
                 self.fetch_mcp_settings(cx);
                 self.fetch_agent_grants(cx);
@@ -576,6 +654,35 @@ impl Inbox {
                 .renaming_account
                 .as_mut()
                 .map(|rename| &mut rename.name),
+            SettingsField::AutoLabelName => {
+                let editor = self.settings_pages.auto_label_editor.as_mut()?;
+                editor.clear_preview();
+                Some(&mut editor.definition.name)
+            }
+            SettingsField::AutoLabelQuery => {
+                let editor = self.settings_pages.auto_label_editor.as_mut()?;
+                editor.clear_preview();
+                match &mut editor.definition.match_rule {
+                    AutoLabelMatch::Filter { query } => Some(query),
+                    AutoLabelMatch::Ai { .. } => None,
+                }
+            }
+            SettingsField::AutoLabelPrompt => {
+                let editor = self.settings_pages.auto_label_editor.as_mut()?;
+                editor.clear_preview();
+                match &mut editor.definition.match_rule {
+                    AutoLabelMatch::Ai { prompt } => Some(prompt),
+                    AutoLabelMatch::Filter { .. } => None,
+                }
+            }
+            SettingsField::AutoLabelExcept => {
+                let editor = self.settings_pages.auto_label_editor.as_mut()?;
+                editor.clear_preview();
+                Some(editor.definition.except.get_or_insert_with(String::new))
+            }
+            SettingsField::ReminderDefaultTime => {
+                Some(&mut self.settings_pages.reminder_time_draft)
+            }
             SettingsField::AgentName => Some(&mut self.settings_pages.new_agent_name),
             SettingsField::GoogleClientId => Some(&mut self.settings_pages.google_client_id),
             SettingsField::GoogleClientSecret => {

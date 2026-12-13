@@ -307,6 +307,68 @@ impl Inbox {
                             0,
                             cx,
                         ))
+                        .children(
+                            self.sidebar
+                                .inbox
+                                .pinned_views
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, id)| {
+                                    let view = self
+                                        .settings_pages
+                                        .saved_views
+                                        .as_ref()?
+                                        .iter()
+                                        .find(|v| &v.id == id)?
+                                        .clone();
+                                    let label = if self.settings.privacy {
+                                        format!("Saved view {}", index + 1)
+                                    } else {
+                                        view.name.clone()
+                                    };
+                                    let palette = theme::palette();
+                                    Some(
+                                        keep_pointer_focus(
+                                            div().id(gpui::SharedString::from(format!(
+                                                "pinned-saved-view-{index}"
+                                            ))),
+                                        )
+                                        .w_full()
+                                        .h(px(theme::NAV_HEIGHT))
+                                        .px_2()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .rounded(px(theme::CONTROL_RADIUS))
+                                        .border_1()
+                                        .border_color(gpui::transparent_black())
+                                        .text_size(px(theme::LABEL_SIZE))
+                                        .text_color(rgb(palette.nav_ink))
+                                        .cursor_pointer()
+                                        .hover(|row| row.bg(rgba(theme::palette().nav_selected)))
+                                        .tab_index(0)
+                                        .focus(theme::focus_ring)
+                                        .child(
+                                            theme::icon("filter")
+                                                .text_color(rgb(palette.muted)),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .child(label),
+                                        )
+                                        .on_click(cx.listener(move |inbox, _, window, cx| {
+                                            inbox.open_saved_view(&view, cx);
+                                            if inbox.composer.is_none() && inbox.setup.is_none() {
+                                                inbox.focus.focus(window);
+                                            }
+                                        })),
+                                    )
+                                }),
+                        )
                     })
                 }),
         );

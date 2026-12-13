@@ -58,6 +58,12 @@ pub struct Snapshot {
     pub privacy_words: PrivacyWords,
     #[serde(default)]
     pub reply_reminders: Vec<ReplyReminder>,
+    #[serde(default)]
+    pub reply_reminder_preferences: ReplyReminderPreferences,
+    #[serde(default)]
+    pub auto_labels: Vec<AutoLabel>,
+    #[serde(default)]
+    pub auto_label_runs: Vec<AutoLabelRun>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Default, Debug, PartialEq, Eq)]
@@ -116,11 +122,180 @@ pub struct PrivacyWords {
 
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct SavedViewDefinition {
+    #[serde(default)]
+    pub view: String,
+    #[serde(default)]
+    pub tab: String,
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub account_filter: String,
+    #[serde(default)]
+    pub label_filter: String,
+    #[serde(default)]
+    pub read_filter: String,
+    #[serde(default)]
+    pub relevance_filter: String,
+    #[serde(default)]
+    pub sort: String,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct SavedView {
     pub id: String,
     pub name: String,
     #[serde(default)]
     pub revision: u64,
+    #[serde(default)]
+    pub definition: Option<SavedViewDefinition>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyReminderPreferences {
+    #[serde(default = "default_reminder_time")]
+    pub time: String,
+    #[serde(default)]
+    pub weekdays_only: bool,
+}
+
+fn default_reminder_time() -> String {
+    "09:00".to_owned()
+}
+
+impl Default for ReplyReminderPreferences {
+    fn default() -> Self {
+        Self {
+            time: default_reminder_time(),
+            weekdays_only: false,
+        }
+    }
+}
+
+impl ReplyReminderPreferences {
+    /// Matches the backend `^(?:[01]\d|2[0-3]):[0-5]\d$` validation.
+    pub fn is_valid_time(value: &str) -> bool {
+        let bytes = value.as_bytes();
+        if bytes.len() != 5 || bytes[2] != b':' {
+            return false;
+        }
+        let Ok(hours) = value[0..2].parse::<u8>() else {
+            return false;
+        };
+        let Ok(minutes) = value[3..5].parse::<u8>() else {
+            return false;
+        };
+        bytes[0].is_ascii_digit()
+            && bytes[1].is_ascii_digit()
+            && bytes[3].is_ascii_digit()
+            && bytes[4].is_ascii_digit()
+            && hours < 24
+            && minutes < 60
+    }
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum AutoLabelMatch {
+    Filter { query: String },
+    Ai { prompt: String },
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoLabelDefinition {
+    pub account_id: String,
+    pub name: String,
+    #[serde(rename = "match")]
+    pub match_rule: AutoLabelMatch,
+    pub tab: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoLabel {
+    pub id: String,
+    pub account_id: String,
+    pub name: String,
+    #[serde(rename = "match")]
+    pub match_rule: AutoLabelMatch,
+    #[serde(default)]
+    pub tab: Option<String>,
+    #[serde(default)]
+    pub except: Option<String>,
+    #[serde(default)]
+    pub paused: bool,
+    #[serde(default)]
+    pub order: Option<i64>,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub revision: String,
+}
+
+impl AutoLabel {
+    pub fn sort_key(&self) -> (i64, i64, &str) {
+        (
+            self.order.unwrap_or(i64::MAX),
+            self.created_at,
+            self.id.as_str(),
+        )
+    }
+
+    pub fn definition(&self) -> AutoLabelDefinition {
+        AutoLabelDefinition {
+            account_id: self.account_id.clone(),
+            name: self.name.clone(),
+            match_rule: self.match_rule.clone(),
+            tab: self.tab.clone(),
+            except: self.except.clone().filter(|s| !s.trim().is_empty()),
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoLabelRun {
+    pub id: String,
+    pub account_id: String,
+    pub label_id: String,
+    #[serde(default)]
+    pub count: usize,
+    #[serde(default)]
+    pub at: i64,
+    #[serde(default)]
+    pub undone_at: Option<i64>,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AutoLabelPreviewMatch {
+    pub id: String,
+    #[serde(default)]
+    pub subject: String,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AutoLabelPreviewChange {
+    pub id: String,
+    #[serde(default)]
+    pub subject: String,
+    #[serde(default)]
+    pub date: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AutoLabelPreview {
+    pub token: String,
+    #[serde(default)]
+    pub examined: usize,
+    #[serde(default)]
+    pub matches: Vec<AutoLabelPreviewMatch>,
+    #[serde(default)]
+    pub changes: Vec<AutoLabelPreviewChange>,
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -908,6 +1083,91 @@ impl MailApi {
 
     pub fn save_privacy_words(&self, csrf: &str, words: &PrivacyWords) -> Result<PrivacyWords> {
         self.write("PUT", "privacy-words", csrf, words)
+    }
+
+    pub fn save_reply_reminder_preferences(
+        &self,
+        csrf: &str,
+        prefs: &ReplyReminderPreferences,
+    ) -> Result<ReplyReminderPreferences> {
+        self.write("PUT", "reply-reminders/preferences", csrf, prefs)
+    }
+
+    pub fn preview_auto_label(
+        &self,
+        csrf: &str,
+        definition: &AutoLabelDefinition,
+        edit: Option<(&str, &str)>,
+        bulk: bool,
+    ) -> Result<AutoLabelPreview> {
+        let mut payload = serde_json::json!({
+            "definition": definition,
+        });
+        if let Some((id, revision)) = edit {
+            payload["edit"] = serde_json::json!({ "id": id, "revision": revision });
+        }
+        if bulk {
+            payload["bulk"] = serde_json::json!(true);
+        }
+        self.write("POST", "auto-labels/preview", csrf, &payload)
+    }
+
+    pub fn save_auto_label(
+        &self,
+        csrf: &str,
+        token: &str,
+        apply_preview: bool,
+    ) -> Result<AutoLabel> {
+        self.write(
+            "POST",
+            "auto-labels",
+            csrf,
+            &serde_json::json!({ "token": token, "applyPreview": apply_preview }),
+        )
+    }
+
+    pub fn control_auto_label(
+        &self,
+        csrf: &str,
+        id: &str,
+        revision: &str,
+        action: &str,
+        position: usize,
+    ) -> Result<()> {
+        let route = format!("auto-labels/{}/control", segment(id)?);
+        let _: serde::de::IgnoredAny = self.write(
+            "PATCH",
+            &route,
+            csrf,
+            &serde_json::json!({
+                "revision": revision,
+                "action": action,
+                "position": position,
+            }),
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_auto_label(&self, csrf: &str, id: &str, revision: &str) -> Result<()> {
+        let route = format!("auto-labels/{}", segment(id)?);
+        let _: serde::de::IgnoredAny = self.write(
+            "DELETE",
+            &route,
+            csrf,
+            &serde_json::json!({ "revision": revision }),
+        )?;
+        Ok(())
+    }
+
+    pub fn undo_auto_label_run(&self, csrf: &str, id: &str, account_id: &str) -> Result<()> {
+        let route = format!("auto-label-runs/{}/undo", segment(id)?);
+        let _: serde::de::IgnoredAny = self.write(
+            "POST",
+            &route,
+            csrf,
+            &serde_json::json!({ "accountId": account_id }),
+        )?;
+        Ok(())
     }
 
     pub fn saved_views(&self) -> Result<Vec<SavedView>> {
@@ -2046,5 +2306,177 @@ mod tests {
             }
             assert_eq!(*csrf, want_csrf);
         }
+
+        let reminder_prefs: super::ReplyReminderPreferences =
+            serde_json::from_value(serde_json::json!({
+                "time": "14:30",
+                "weekdaysOnly": true
+            }))
+            .unwrap();
+        assert_eq!(reminder_prefs.time, "14:30");
+        assert!(reminder_prefs.weekdays_only);
+        assert!(super::ReplyReminderPreferences::is_valid_time("00:00"));
+        assert!(super::ReplyReminderPreferences::is_valid_time("23:59"));
+        assert!(!super::ReplyReminderPreferences::is_valid_time("24:00"));
+        assert!(!super::ReplyReminderPreferences::is_valid_time("9:00"));
+        assert!(!super::ReplyReminderPreferences::is_valid_time("09:60"));
+
+        let auto_label: super::AutoLabel = serde_json::from_value(serde_json::json!({
+            "id": "lbl-1",
+            "accountId": "acc-1",
+            "name": "CI failures",
+            "match": { "kind": "filter", "query": "from:github.com subject:failed" },
+            "tab": "updates",
+            "except": "from:bot@example.com",
+            "paused": false,
+            "order": 0,
+            "createdAt": 1700000000000i64,
+            "revision": "rev-1"
+        }))
+        .unwrap();
+        assert_eq!(auto_label.name, "CI failures");
+        assert_eq!(auto_label.tab.as_deref(), Some("updates"));
+        assert_eq!(
+            auto_label.match_rule,
+            super::AutoLabelMatch::Filter {
+                query: "from:github.com subject:failed".to_owned()
+            }
+        );
+        let def_json = serde_json::to_value(auto_label.definition()).unwrap();
+        assert_eq!(def_json["match"]["kind"], "filter");
+        assert_eq!(def_json["except"], "from:bot@example.com");
+
+        let run: super::AutoLabelRun = serde_json::from_value(serde_json::json!({
+            "id": "run-1",
+            "accountId": "acc-1",
+            "labelId": "lbl-1",
+            "count": 3,
+            "at": 1700000005000i64,
+            "undoneAt": null
+        }))
+        .unwrap();
+        assert_eq!(run.count, 3);
+        assert_eq!(run.undone_at, None);
+
+        let preview: super::AutoLabelPreview = serde_json::from_value(serde_json::json!({
+            "token": "tok-1",
+            "examined": 10,
+            "matches": [{ "id": "m-1", "subject": "Build failed" }],
+            "changes": [{ "id": "m-1", "subject": "Build failed", "date": 1700000000000i64 }]
+        }))
+        .unwrap();
+        assert_eq!(preview.examined, 10);
+        assert_eq!(preview.matches.len(), 1);
+        assert_eq!(preview.changes.len(), 1);
+    }
+
+    #[test]
+    fn auto_label_and_reminder_api_wrappers_hit_expected_routes() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let mut requests = Vec::new();
+            for response_body in [
+                r#"{"time":"08:30","weekdaysOnly":true}"#,
+                r#"{"token":"tok-1","examined":5,"matches":[{"id":"m1","subject":"Hi"}],"changes":[]}"#,
+                r#"{"id":"lbl-1","accountId":"acc-1","name":"Receipts","match":{"kind":"filter","query":"receipt"},"tab":null,"paused":false,"order":0,"createdAt":1,"revision":"rev-1"}"#,
+                r#"{"ok":true}"#,
+                r#"{"ok":true}"#,
+                r#"{"ok":true}"#,
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut raw = Vec::new();
+                let mut chunk = [0u8; 1024];
+                let mut header_end = None;
+                let mut content_length = 0usize;
+                loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&chunk[..n]);
+                    if header_end.is_none()
+                        && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+                    {
+                        let end = pos + 4;
+                        header_end = Some(end);
+                        let headers = String::from_utf8_lossy(&raw[..end]);
+                        for line in headers.lines() {
+                            if let Some((name, val)) = line.split_once(':')
+                                && name.eq_ignore_ascii_case("content-length")
+                            {
+                                content_length = val.trim().parse().unwrap_or(0);
+                            }
+                        }
+                    }
+                    if let Some(end) = header_end
+                        && raw.len() >= end + content_length
+                    {
+                        break;
+                    }
+                }
+                let raw_str = String::from_utf8_lossy(&raw);
+                let first_line = raw_str.lines().next().unwrap_or("").to_owned();
+                requests.push(first_line);
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response_body.len(),
+                    response_body
+                );
+                stream.write_all(reply.as_bytes()).unwrap();
+                stream.flush().unwrap();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+            }
+            requests
+        });
+
+        let api = super::MailApi::connect(port, "0".repeat(64)).unwrap();
+        let prefs = api
+            .save_reply_reminder_preferences(
+                "csrf-1",
+                &super::ReplyReminderPreferences {
+                    time: "08:30".to_owned(),
+                    weekdays_only: true,
+                },
+            )
+            .unwrap();
+        assert_eq!(prefs.time, "08:30");
+        assert!(prefs.weekdays_only);
+
+        let def = super::AutoLabelDefinition {
+            account_id: "acc-1".to_owned(),
+            name: "Receipts".to_owned(),
+            match_rule: super::AutoLabelMatch::Filter {
+                query: "receipt".to_owned(),
+            },
+            tab: None,
+            except: None,
+        };
+        let preview = api.preview_auto_label("csrf-1", &def, None, false).unwrap();
+        assert_eq!(preview.token, "tok-1");
+
+        let saved = api.save_auto_label("csrf-1", "tok-1", true).unwrap();
+        assert_eq!(saved.id, "lbl-1");
+
+        api.control_auto_label("csrf-1", "lbl-1", "rev-1", "pause", 0)
+            .unwrap();
+        api.delete_auto_label("csrf-1", "lbl-1", "rev-1").unwrap();
+        api.undo_auto_label_run("csrf-1", "run-1", "acc-1").unwrap();
+
+        let requests = server.join().unwrap();
+        assert_eq!(
+            requests,
+            vec![
+                "PUT /api/reply-reminders/preferences HTTP/1.1",
+                "POST /api/auto-labels/preview HTTP/1.1",
+                "POST /api/auto-labels HTTP/1.1",
+                "PATCH /api/auto-labels/lbl-1/control HTTP/1.1",
+                "DELETE /api/auto-labels/lbl-1 HTTP/1.1",
+                "POST /api/auto-label-runs/run-1/undo HTTP/1.1",
+            ]
+        );
     }
 }

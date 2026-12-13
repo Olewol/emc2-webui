@@ -357,9 +357,9 @@ pub(crate) fn shortcut_hint(key: SharedString) -> Div {
 }
 
 /// On/off toggle switch; knob sits right and track fills with accent when on.
-pub(crate) fn switch(id: &'static str, on: bool) -> Stateful<Div> {
+pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     let palette = theme::palette();
-    keep_pointer_focus(div().id(id))
+    keep_pointer_focus(div().id(id.into()))
         .flex_none()
         .w(px(theme::SWITCH_WIDTH))
         .h(px(theme::SWITCH_HEIGHT))

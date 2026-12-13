@@ -280,6 +280,15 @@ impl Inbox {
         cx.notify();
     }
 
+    pub(crate) fn load_work_if_needed(&mut self, page: WorkPage, cx: &mut Context<Self>) {
+        if self.work.workspace.data.is_none()
+            && !self.work.workspace.pending
+            && !self.work.workspace.failed
+        {
+            self.load_work(page, cx);
+        }
+    }
+
     fn load_work(&mut self, page: WorkPage, cx: &mut Context<Self>) {
         match page {
             WorkPage::Contacts => self.load_contacts(cx),

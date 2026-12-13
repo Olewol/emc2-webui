@@ -43,13 +43,13 @@ use std::{
 use emc2_gpui_prototype::{
     account::{imap_provider, imap_setup},
     custom_themes::CustomThemeLibrary,
-    mail::{Account, MailAction, MailApi, MailView, Snapshot, Summary, Undo},
+    mail::{Account, MailAction, MailApi, MailView, SavedView, Snapshot, Summary, Undo},
     mail_date,
     reader_model::{Reader, ReaderSettings},
     settings_sections::Section,
     sidebar_layout::{
         AccentColor, AppearanceMode, Density, Heading, ReaderToolbarMode, ReadingPane,
-        SidebarLayout, ThemePreset, ViewportEdges, WindowTransparency,
+        SidebarLayout, StartupView, ThemePreset, ViewportEdges, WindowTransparency,
     },
     updates::{self, UpdateChannel, UpdateCheck, UpdateStatus},
     workspace::WorkPage,
@@ -142,6 +142,8 @@ struct Inbox {
     sidebar: SidebarLayout,
     custom_themes: CustomThemeLibrary,
     system_dark: bool,
+    pending_startup_saved_view: Option<String>,
+    startup_saved_views_requested: bool,
     update_channel: UpdateChannel,
     update_status: UpdateStatus,
     update_request: u64,
@@ -401,6 +403,16 @@ impl Inbox {
             .ok();
         })
         .detach();
+        let (initial_view, initial_work_page, pending_startup_saved_view) = if preview {
+            match &sidebar.inbox.startup {
+                StartupView::Attention => (MailView::Attention, None, None),
+                StartupView::Inbox => (MailView::Primary, None, None),
+                StartupView::Today => (MailView::Primary, Some(WorkPage::Today), None),
+                StartupView::Saved(id) => (MailView::Primary, None, Some(id.clone())),
+            }
+        } else {
+            (MailView::Primary, None, None)
+        };
         Self {
             api,
             startup_warning,
@@ -442,7 +454,7 @@ impl Inbox {
             status: None,
             setup: None,
             setup_pending: false,
-            view: MailView::Primary,
+            view: initial_view,
             action_pending: false,
             undo: None,
             confirm_trash: None,
@@ -462,11 +474,13 @@ impl Inbox {
             attachments: HashMap::new(),
             settings_page: None,
             settings_pages: settings::SettingsState::new(),
-            work_page: None,
+            work_page: initial_work_page,
             work: work_pages::WorkState::new(now_millis()),
             sidebar,
             custom_themes,
             system_dark,
+            pending_startup_saved_view,
+            startup_saved_views_requested: false,
             update_channel,
             update_status: UpdateStatus::Idle,
             update_request: 0,
@@ -489,6 +503,19 @@ impl Inbox {
         self.rebuild_rows(selected, opened, cx);
         if mail_changed {
             self.refresh_search(cx);
+        }
+        if self.preview
+            && let Some(page) = self.work_page
+        {
+            self.load_work_if_needed(page, cx);
+        }
+        if self.preview
+            && !self.startup_saved_views_requested
+            && (!self.sidebar.inbox.pinned_views.is_empty()
+                || self.pending_startup_saved_view.is_some())
+        {
+            self.startup_saved_views_requested = true;
+            self.fetch_saved_views(cx);
         }
     }
 
@@ -524,12 +551,13 @@ impl Inbox {
         for mail in &snapshot.messages {
             let inbox_tab = MailView::INBOX.iter().position(|tab| tab.includes(mail, now));
             if mail.unread
+                && self.in_unified_inbox(mail)
                 && let Some(index) = inbox_tab
             {
                 counts.tab_unread[index] += 1;
             }
             if self.in_account_scope(mail) {
-                if inbox_tab.is_some() {
+                if inbox_tab.is_some() && self.in_unified_inbox(mail) {
                     counts.inbox += 1;
                 }
                 if MailView::Attention.includes(mail, now) {
@@ -563,6 +591,7 @@ impl Inbox {
             .filter(|&index| {
                 let mail = &snapshot.messages[index];
                 self.in_account_scope(mail)
+                    && (self.view.inbox_tab().is_none() || self.in_unified_inbox(mail))
                     && if self.view == MailView::Waiting {
                         waiting.contains(&index)
                             && self.controls.includes(MailView::Cached, mail, now)
@@ -604,6 +633,66 @@ impl Inbox {
         self.account_filter
             .as_ref()
             .is_none_or(|id| &mail.account_id == id)
+    }
+
+    fn in_unified_inbox(&self, mail: &Summary) -> bool {
+        self.account_filter.is_some() || !self.sidebar.inbox.is_account_excluded(&mail.account_id)
+    }
+
+    pub(crate) fn refresh_inbox_scope(&mut self, cx: &mut Context<Self>) {
+        let (selected, opened) = self.row_identities();
+        self.rebuild_rows(selected, opened, cx);
+    }
+
+    pub(crate) fn apply_startup_saved_view_if_pending(&mut self, cx: &mut Context<Self>) {
+        let Some(target_id) = self.pending_startup_saved_view.take() else {
+            return;
+        };
+        if self.settings_page.is_some() || self.work_page.is_some() {
+            return;
+        }
+        let view = self
+            .settings_pages
+            .saved_views
+            .as_ref()
+            .and_then(|views| views.iter().find(|v| v.id == target_id))
+            .cloned();
+        if let Some(view) = view {
+            self.open_saved_view(&view, cx);
+        }
+    }
+
+    pub(crate) fn open_saved_view(&mut self, view: &SavedView, cx: &mut Context<Self>) {
+        self.settings_page = None;
+        self.work_page = None;
+        let target_view = match view.definition.as_ref() {
+            Some(def) => match def.view.as_str() {
+                "snoozed" => MailView::Snoozed,
+                "handled" => MailView::Handled,
+                "archive" => MailView::Done,
+                "sent" => MailView::Sent,
+                "all" => MailView::Cached,
+                _ => match def.tab.as_str() {
+                    "social" => MailView::Social,
+                    "promotions" => MailView::Promotions,
+                    "newsletters" => MailView::Newsletters,
+                    "transactions" => MailView::Transactions,
+                    "updates" => MailView::Updates,
+                    _ => MailView::Primary,
+                },
+            },
+            None => MailView::Primary,
+        };
+        if let Some(def) = view.definition.as_ref() {
+            let filter = if def.account_filter.is_empty() || def.account_filter == "all" {
+                None
+            } else {
+                Some(def.account_filter.clone())
+            };
+            self.account_filter = filter;
+            self.apply_saved_view_controls(def, cx);
+        }
+        self.switch_view(target_view, cx);
     }
 
     /// Accounts as the sidebar lists them, one row per address.

@@ -607,6 +607,34 @@ impl Inbox {
         self.refresh_search(cx);
     }
 
+    pub fn apply_saved_view_controls(
+        &mut self,
+        def: &emc2_gpui_prototype::mail::SavedViewDefinition,
+        cx: &mut Context<Self>,
+    ) {
+        let query = def.query.trim().to_owned();
+        self.controls.query = query.clone();
+        self.search_input
+            .update(cx, |input, cx| input.set_text(query, cx));
+        self.controls.matches = None;
+        self.controls.error = None;
+        self.controls.checked.clear();
+        self.controls.pinned = false;
+        self.controls.unread = def.read_filter == "unread";
+        self.controls.relevance = match def.relevance_filter.as_str() {
+            "high" | "3" => 3,
+            "medium" | "2" => 2,
+            "low" | "1" => 1,
+            _ => 0,
+        };
+        self.controls.sort = match def.sort.as_str() {
+            "oldest" => Sort::Oldest,
+            "relevance" => Sort::Relevance,
+            _ => Sort::Newest,
+        };
+        self.refresh_search(cx);
+    }
+
     pub fn refresh_search(&mut self, cx: &mut Context<Self>) {
         self.controls.search_version += 1;
         let version = self.controls.search_version;

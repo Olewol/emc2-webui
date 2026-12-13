@@ -665,12 +665,82 @@ impl NotificationPrefs {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum StartupView {
+    #[default]
+    Attention,
+    Inbox,
+    Today,
+    Saved(String),
+}
+
+impl StartupView {
+    pub fn id(&self) -> String {
+        match self {
+            Self::Attention => "attention".to_owned(),
+            Self::Inbox => "inbox".to_owned(),
+            Self::Today => "today".to_owned(),
+            Self::Saved(id) => format!("saved {id}"),
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        let trimmed = value.trim();
+        match trimmed {
+            "attention" => Some(Self::Attention),
+            "inbox" => Some(Self::Inbox),
+            "today" => Some(Self::Today),
+            _ => trimmed
+                .strip_prefix("saved ")
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(|id| Self::Saved(id.to_owned())),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct InboxPrefs {
+    pub startup: StartupView,
+    pub pinned_views: Vec<String>,
+    pub excluded_accounts: Vec<String>,
+}
+
+impl InboxPrefs {
+    pub fn is_pinned(&self, view_id: &str) -> bool {
+        self.pinned_views.iter().any(|id| id == view_id)
+    }
+
+    pub fn set_pinned(&mut self, view_id: &str, pinned: bool) {
+        if pinned {
+            if !self.is_pinned(view_id) {
+                self.pinned_views.push(view_id.to_owned());
+            }
+        } else {
+            self.pinned_views.retain(|id| id != view_id);
+        }
+    }
+
+    pub fn is_account_excluded(&self, account_id: &str) -> bool {
+        self.excluded_accounts.iter().any(|id| id == account_id)
+    }
+
+    pub fn set_account_included(&mut self, account_id: &str, included: bool) {
+        if included {
+            self.excluded_accounts.retain(|id| id != account_id);
+        } else if !self.is_account_excluded(account_id) {
+            self.excluded_accounts.push(account_id.to_owned());
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SidebarLayout {
     pub open: bool,
     folded: [bool; 3],
     pub notifications: NotificationPrefs,
     pub appearance: AppearancePrefs,
+    pub inbox: InboxPrefs,
 }
 
 impl Default for SidebarLayout {
@@ -680,6 +750,7 @@ impl Default for SidebarLayout {
             folded: [false; 3],
             notifications: NotificationPrefs::default(),
             appearance: AppearancePrefs::default(),
+            inbox: InboxPrefs::default(),
         }
     }
 }
@@ -742,6 +813,20 @@ impl SidebarLayout {
                     "left" => layout.appearance.window_controls_right = false,
                     "right" => layout.appearance.window_controls_right = true,
                     _ => {}
+                }
+            } else if let Some(rest) = line.strip_prefix("inbox startup ")
+                && let Some(startup) = StartupView::parse(rest)
+            {
+                layout.inbox.startup = startup;
+            } else if let Some(id) = line.strip_prefix("inbox pinned ") {
+                let id = id.trim();
+                if !id.is_empty() {
+                    layout.inbox.set_pinned(id, true);
+                }
+            } else if let Some(id) = line.strip_prefix("inbox excluded ") {
+                let id = id.trim();
+                if !id.is_empty() {
+                    layout.inbox.set_account_included(id, false);
                 }
             }
         }
@@ -809,6 +894,15 @@ impl SidebarLayout {
         }
         if !self.appearance.window_controls_right {
             lines.push("appearance window_controls_side left".to_owned());
+        }
+        if self.inbox.startup != StartupView::Attention {
+            lines.push(format!("inbox startup {}", self.inbox.startup.id()));
+        }
+        for id in &self.inbox.pinned_views {
+            lines.push(format!("inbox pinned {id}"));
+        }
+        for id in &self.inbox.excluded_accounts {
+            lines.push(format!("inbox excluded {id}"));
         }
         lines.join("\n")
     }
@@ -1001,5 +1095,30 @@ mod tests {
             ..NotificationPrefs::default()
         };
         assert_eq!(layout.notifications, expected);
+    }
+
+    #[test]
+    fn inbox_preferences_round_trip() {
+        let mut layout = SidebarLayout::default();
+        layout.inbox.startup = StartupView::Saved("view-1".to_owned());
+        layout.inbox.set_pinned("view-1", true);
+        layout.inbox.set_pinned("view-2", true);
+        layout.inbox.set_pinned("view-1", true);
+        layout.inbox.set_account_included("acc-1", false);
+        layout.inbox.set_account_included("acc-1", false);
+        let text = layout.serialize();
+        assert_eq!(
+            text,
+            "inbox startup saved view-1\ninbox pinned view-1\ninbox pinned view-2\ninbox excluded acc-1"
+        );
+        assert_eq!(SidebarLayout::parse(&text), layout);
+
+        layout.inbox.set_pinned("view-1", false);
+        layout.inbox.set_account_included("acc-1", true);
+        layout.inbox.startup = StartupView::Today;
+        assert_eq!(
+            SidebarLayout::parse(&layout.serialize()),
+            layout
+        );
     }
 }

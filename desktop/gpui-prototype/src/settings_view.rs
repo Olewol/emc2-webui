@@ -7,7 +7,7 @@ use emc2_gpui_prototype::{
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, rgba};
 
 use crate::{
-    Inbox, now_millis,
+    Inbox,
     sidebar::rail_control,
     theme,
     ui::{
@@ -167,6 +167,7 @@ impl Inbox {
             Section::Templates => self.templates_section(cx),
             Section::Inbox => self.inbox_section(cx),
             Section::Sorting => self.sorting_section(cx),
+            Section::Reminders => self.reminders_section(cx),
             Section::Branding => self.branding_section(cx),
             Section::Notifications => self.notifications_section(cx),
             Section::Appearance => self.appearance_section(cx),
@@ -176,7 +177,6 @@ impl Inbox {
             Section::Accounts => self.accounts_section(cx),
             Section::Privacy => self.privacy_section(cx),
             Section::Interaction
-            | Section::Reminders
             | Section::About => {
                 let rows: Vec<gpui::AnyElement> = match section {
                     Section::Interaction => [
@@ -194,33 +194,6 @@ impl Inbox {
                     .into_iter()
                     .map(|(label, key)| setting_row(label, None, shortcut_hint(key.into())))
                     .collect(),
-                    Section::Reminders => {
-                        let now = now_millis();
-                        let reminders = self
-                            .snapshot
-                            .as_ref()
-                            .map_or(&[][..], |snapshot| &snapshot.reply_reminders);
-                        let waiting = reminders
-                            .iter()
-                            .filter(|reminder| reminder.waiting())
-                            .count();
-                        let due = reminders
-                            .iter()
-                            .filter(|reminder| reminder.due(now))
-                            .count();
-                        vec![
-                            setting_row(
-                                "Waiting for a reply",
-                                Some("Sent mail with a reminder and no answer yet.".into()),
-                                value(waiting.to_string()),
-                            ),
-                            setting_row(
-                                "Due now",
-                                Some("Shown beside Waiting in the sidebar.".into()),
-                                value(due.to_string()),
-                            ),
-                        ]
-                    }
                     Section::About => {
                         let update_control = match &self.update_status {
                             UpdateStatus::Available(update) => {
@@ -300,6 +273,7 @@ impl Inbox {
                     Section::Templates
                     | Section::Inbox
                     | Section::Sorting
+                    | Section::Reminders
                     | Section::Branding
                     | Section::Notifications
                     | Section::Appearance
