@@ -674,7 +674,20 @@ impl Inbox {
         .detach();
     }
 
-    fn move_view_history(&mut self, direction: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn navigate_to_folder(
+        &mut self,
+        view: MailView,
+        pinned: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.search_input
+            .update(cx, |input, cx| input.set_text(String::new(), cx));
+        self.search(String::new(), cx);
+        self.controls.pinned = pinned;
+        self.switch_view(view, cx);
+    }
+
+    pub(crate) fn move_view_history(&mut self, direction: isize, window: &mut Window, cx: &mut Context<Self>) {
         if direction == -1
             && let Some(row) = self.open
         {
@@ -738,7 +751,28 @@ impl Inbox {
             }
             return true;
         }
-        if self.composer.is_none() && key.key == "/" && !key.modifiers.modified() {
+        let sequence_pending = self
+            .pending_sequence
+            .as_ref()
+            .is_some_and(|(_, started)| {
+                now_millis().saturating_sub(*started) <= SEQUENCE_TIMEOUT_MS
+            });
+        if self.composer.is_none()
+            && !sequence_pending
+            && self.interaction.matches_shortcut(
+                &emc2_gpui_prototype::interaction::Shortcut::from_keystroke(
+                    &key.key,
+                    key.key_char.as_deref(),
+                    key.modifiers.control,
+                    key.modifiers.platform,
+                    key.modifiers.alt,
+                    key.modifiers.shift,
+                ),
+                emc2_gpui_prototype::interaction::InteractionAction::Search,
+                None,
+                cfg!(target_os = "macos"),
+            )
+        {
             focus.focus(window);
             cx.stop_propagation();
             return true;

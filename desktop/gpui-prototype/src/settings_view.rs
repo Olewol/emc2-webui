@@ -12,14 +12,8 @@ use crate::{
     theme,
     ui::{
         ActionKind, action_button as account_action, card as settings_card, icon_button,
-        keep_pointer_focus, setting_row, shortcut_hint, switch,
+        keep_pointer_focus, setting_row, switch,
     },
-};
-
-const SETTINGS_SHORTCUT: &str = if cfg!(target_os = "macos") {
-    "⌘,"
-} else {
-    "Ctrl+,"
 };
 
 impl Inbox {
@@ -176,24 +170,9 @@ impl Inbox {
             Section::PhoneAccess => self.phone_access_section(cx),
             Section::Accounts => self.accounts_section(cx),
             Section::Privacy => self.privacy_section(cx),
-            Section::Interaction
-            | Section::About => {
+            Section::Interaction => self.interaction_section(cx),
+            Section::About => {
                 let rows: Vec<gpui::AnyElement> = match section {
-                    Section::Interaction => [
-                        ("Settings", SETTINGS_SHORTCUT),
-                        ("Show or hide the sidebar", "["),
-                        ("All accounts, or account 1 to 9", "0–9"),
-                        ("Move through mail", "↑ ↓"),
-                        ("Open mail", "Enter"),
-                        ("Archive", "E"),
-                        ("Move to Inbox", "V"),
-                        ("Reply or forward", "R  F"),
-                        ("Compose", "C"),
-                        ("Close", "Esc"),
-                    ]
-                    .into_iter()
-                    .map(|(label, key)| setting_row(label, None, shortcut_hint(key.into())))
-                    .collect(),
                     Section::About => {
                         let update_control = match &self.update_status {
                             UpdateStatus::Available(update) => {
@@ -281,7 +260,8 @@ impl Inbox {
                     | Section::Connections
                     | Section::PhoneAccess
                     | Section::Accounts
-                    | Section::Privacy => unreachable!(),
+                    | Section::Privacy
+                    | Section::Interaction => unreachable!(),
                 };
                 div().flex().flex_col().gap_2().child(settings_card(rows))
             }

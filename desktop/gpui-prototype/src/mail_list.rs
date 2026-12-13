@@ -382,7 +382,15 @@ impl Inbox {
                 inbox.focus.focus(window);
                 inbox.confirm_trash = None;
                 inbox.selected = row;
-                if event.click_count() == 2 {
+                let should_open = match inbox.interaction.opening {
+                    emc2_gpui_prototype::interaction::OpeningMode::Single => {
+                        event.click_count() >= 1
+                    }
+                    emc2_gpui_prototype::interaction::OpeningMode::Double => {
+                        event.click_count() == 2
+                    }
+                };
+                if should_open {
                     inbox.open_row(row, cx);
                 } else {
                     cx.notify();

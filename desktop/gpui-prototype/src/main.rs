@@ -43,6 +43,7 @@ use std::{
 use emc2_gpui_prototype::{
     account::{imap_provider, imap_setup},
     custom_themes::CustomThemeLibrary,
+    interaction::{self, InteractionAction, InteractionPreferences, SEQUENCE_TIMEOUT_MS, Shortcut},
     mail::{Account, MailAction, MailApi, MailView, SavedView, Snapshot, Summary, Undo},
     mail_date,
     reader_model::{Reader, ReaderSettings},
@@ -56,9 +57,9 @@ use emc2_gpui_prototype::{
 };
 use gpui::{
     App, Application, Bounds, ClickEvent, Context, CursorStyle, Div, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, Pixels, ScrollStrategy, Styled, TitlebarOptions,
-    UniformListScrollHandle, Window, WindowBounds, WindowOptions, div, prelude::*, px, relative,
-    rgb, size, uniform_list,
+    KeyDownEvent, MouseButton, NavigationDirection, Pixels, ScrollStrategy, Styled,
+    TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions, div, prelude::*,
+    px, relative, rgb, size, uniform_list,
 };
 
 /// Cached sidebar and inbox-tab badge counts, refreshed in one pass inside
@@ -144,6 +145,8 @@ struct Inbox {
     system_dark: bool,
     pending_startup_saved_view: Option<String>,
     startup_saved_views_requested: bool,
+    interaction: InteractionPreferences,
+    pending_sequence: Option<(String, u64)>,
     update_channel: UpdateChannel,
     update_status: UpdateStatus,
     update_request: u64,
@@ -381,6 +384,7 @@ impl Inbox {
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
             .is_none_or(|value| value != "off");
+        let interaction = interaction::load_interaction(preference.as_deref());
         let update_channel = updates::load_channel(preference.as_deref());
         let worker_api = api.clone();
         let load = cx
@@ -481,6 +485,8 @@ impl Inbox {
             system_dark,
             pending_startup_saved_view,
             startup_saved_views_requested: false,
+            interaction,
+            pending_sequence: None,
             update_channel,
             update_status: UpdateStatus::Idle,
             update_request: 0,
@@ -720,6 +726,12 @@ impl Inbox {
                 .parent()
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| fs::write(sidebar_file(path), self.sidebar.serialize()));
+        }
+    }
+
+    pub(crate) fn save_interaction(&self) {
+        if let Some(path) = &self.preference {
+            let _ = interaction::save_interaction(path, &self.interaction);
         }
     }
 
@@ -1506,10 +1518,65 @@ impl Inbox {
             match event.keystroke.key.as_str() {
                 "escape" if self.settings_page.is_some() => self.toggle_settings(window, cx),
                 "escape" => self.close_work_page(window, cx),
-                "[" if self.preview => self.toggle_sidebar(cx),
                 "tab" if modifiers.shift => window.focus_prev(),
                 "tab" => window.focus_next(),
-                _ => return,
+                _ => {
+                    let binding = Shortcut::from_keystroke(
+                        &event.keystroke.key,
+                        event.keystroke.key_char.as_deref(),
+                        modifiers.control,
+                        modifiers.platform,
+                        modifiers.alt,
+                        modifiers.shift,
+                    );
+                    let is_macos = cfg!(target_os = "macos");
+                    if self.preview
+                        && self.interaction.matches_shortcut(
+                            &binding,
+                            InteractionAction::Sidebar,
+                            None,
+                            is_macos,
+                        )
+                    {
+                        self.toggle_sidebar(cx);
+                    } else if self.interaction.matches_shortcut(
+                        &binding,
+                        InteractionAction::Privacy,
+                        None,
+                        is_macos,
+                    ) {
+                        self.update_reader_settings(true, cx);
+                    } else if self.preview
+                        && self.interaction.matches_shortcut(
+                            &binding,
+                            InteractionAction::Settings,
+                            None,
+                            is_macos,
+                        )
+                    {
+                        self.toggle_settings(window, cx);
+                    } else if self.settings_page.is_some()
+                        && self.interaction.matches_shortcut(
+                            &binding,
+                            InteractionAction::Back,
+                            None,
+                            is_macos,
+                        )
+                    {
+                        self.settings_go_back(cx);
+                    } else if self.settings_page.is_some()
+                        && self.interaction.matches_shortcut(
+                            &binding,
+                            InteractionAction::Forward,
+                            None,
+                            is_macos,
+                        )
+                    {
+                        self.settings_go_forward(cx);
+                    } else {
+                        return;
+                    }
+                }
             }
             cx.stop_propagation();
             cx.notify();
@@ -1545,35 +1612,81 @@ impl Inbox {
         if self.composer.is_some() {
             return self.compose_shortcut(event, window, cx);
         }
-        if event.keystroke.modifiers.modified() {
-            return;
-        }
-        if event.keystroke.key == "p" {
-            return self.update_reader_settings(true, cx);
-        }
-        if self.preview && event.keystroke.key == "[" {
-            return self.toggle_sidebar(cx);
-        }
-        if self.open.is_some() && event.keystroke.key == "escape" {
-            self.close_reader();
-            self.reveal_mail_row(self.selected, ScrollStrategy::Center);
-            self.focus.focus(window);
-            cx.notify();
-            return;
-        }
-        if !self.focus.is_focused(window) {
-            if event.keystroke.key == "escape" {
+        let key = &event.keystroke;
+        let is_macos = cfg!(target_os = "macos");
+        let binding = Shortcut::from_keystroke(
+            &key.key,
+            key.key_char.as_deref(),
+            key.modifiers.control,
+            key.modifiers.platform,
+            key.modifiers.alt,
+            key.modifiers.shift,
+        );
+
+        if key.key == "escape" && !key.modifiers.modified() {
+            self.pending_sequence = None;
+            if self.open.is_some() {
+                self.close_reader();
+                self.reveal_mail_row(self.selected, ScrollStrategy::Center);
+                self.focus.focus(window);
+                cx.notify();
+                return;
+            }
+            if !self.focus.is_focused(window) {
                 self.confirm_trash = None;
                 self.focus.focus(window);
                 cx.notify();
+                return;
             }
+            if self.confirm_trash.take().is_none() {
+                self.close_reader();
+                self.reveal_mail_row(self.selected, ScrollStrategy::Center);
+            }
+            cx.notify();
             return;
         }
-        if self.preview && event.keystroke.key == "c" {
-            return self.show_composer(window, cx);
+
+        // Resolve any active two-key sequence prefix within SEQUENCE_TIMEOUT_MS.
+        let now = now_millis();
+        let active_prefix = self
+            .pending_sequence
+            .take()
+            .and_then(|(prefix, started)| {
+                (now.saturating_sub(started) <= SEQUENCE_TIMEOUT_MS).then_some(prefix)
+            });
+
+        if active_prefix.is_none()
+            && self.focus.is_focused(window)
+            && !key.modifiers.control
+            && !key.modifiers.platform
+            && !key.modifiers.alt
+            && !key.modifiers.shift
+            && binding.key.len() == 1
+            && binding.key.as_bytes()[0].is_ascii_alphabetic()
+            && self.interaction.has_sequence_prefix(&binding.key)
+        {
+            self.pending_sequence = Some((binding.key.clone(), now));
+            return;
+        }
+
+        if let Some(action) = self.interaction.find_matching_action(
+            &binding,
+            active_prefix.as_deref(),
+            is_macos,
+        ) {
+            if self.dispatch_interaction_action(action, window, cx) {
+                return;
+            }
+        }
+
+        if key.modifiers.modified() {
+            return;
+        }
+        if !self.focus.is_focused(window) {
+            return;
         }
         if self.preview
-            && let [digit @ b'0'..=b'9'] = event.keystroke.key.as_bytes()
+            && let [digit @ b'0'..=b'9'] = key.key.as_bytes()
         {
             let filter = match usize::from(digit - b'0') {
                 0 => None,
@@ -1588,55 +1701,16 @@ impl Inbox {
         if self.rows.is_empty() {
             return;
         }
-        let strategy = match event.keystroke.key.as_str() {
-            "up" => {
+        let strategy = match key.key.as_str() {
+            "up" | "pageup" => {
                 self.confirm_trash = None;
                 self.selected = self.selected.saturating_sub(1);
                 ScrollStrategy::Top
             }
-            "down" => {
+            "down" | "pagedown" => {
                 self.confirm_trash = None;
                 self.selected = (self.selected + 1).min(self.rows.len() - 1);
                 ScrollStrategy::Bottom
-            }
-            "enter" | "o" => return self.open_row(self.selected, cx),
-            "x" => return self.toggle_selected_checked(cx),
-            "escape" => {
-                if self.confirm_trash.take().is_none() {
-                    self.close_reader();
-                    self.reveal_mail_row(self.selected, ScrollStrategy::Center);
-                }
-                return cx.notify();
-            }
-            "e" => return self.act(MailAction::Archive, cx),
-            "v" => return self.act(MailAction::Inbox, cx),
-            "s" => {
-                let Some(mail) = self.selected_mail() else {
-                    return;
-                };
-                return self.act(
-                    if mail.pinned {
-                        MailAction::Unpin
-                    } else {
-                        MailAction::Pin
-                    },
-                    cx,
-                );
-            }
-            "r" | "f" if self.open == Some(self.selected) => {
-                return self.compose_from_reader(event.keystroke.key == "f", window, cx);
-            }
-            "b" => {
-                return self.act(
-                    if self.view == MailView::Snoozed {
-                        MailAction::Unsnooze
-                    } else {
-                        MailAction::Snooze {
-                            until: now_millis() + 3_600_000,
-                        }
-                    },
-                    cx,
-                );
             }
             _ => return,
         };
@@ -1648,6 +1722,205 @@ impl Inbox {
         }
         self.reveal_mail_row(self.selected, strategy);
         cx.notify();
+    }
+
+    fn dispatch_interaction_action(
+        &mut self,
+        action: InteractionAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match action {
+            InteractionAction::Privacy => {
+                self.update_reader_settings(true, cx);
+                return true;
+            }
+            InteractionAction::Sidebar if self.preview => {
+                self.toggle_sidebar(cx);
+                return true;
+            }
+            InteractionAction::Settings if self.preview => {
+                self.toggle_settings(window, cx);
+                return true;
+            }
+            InteractionAction::Help if self.preview => {
+                self.work_page = None;
+                self.confirm_trash = None;
+                self.select_settings_section(Section::Interaction, cx);
+                self.focus.focus(window);
+                return true;
+            }
+            InteractionAction::Back if self.preview => {
+                self.move_view_history(-1, window, cx);
+                return true;
+            }
+            InteractionAction::Forward if self.preview => {
+                self.move_view_history(1, window, cx);
+                return true;
+            }
+            InteractionAction::ReturnToList => {
+                self.close_reader();
+                self.reveal_mail_row(self.selected, ScrollStrategy::Center);
+                self.focus.focus(window);
+                cx.notify();
+                return true;
+            }
+            _ => {}
+        }
+        if !self.focus.is_focused(window) {
+            return false;
+        }
+        match action {
+            InteractionAction::Compose if self.preview => {
+                self.show_composer(window, cx);
+                true
+            }
+            InteractionAction::Search if self.preview => {
+                self.search_input.read(cx).focus.focus(window);
+                true
+            }
+            InteractionAction::Important if self.preview => {
+                self.switch_view(MailView::Primary, cx);
+                true
+            }
+            InteractionAction::Other if self.preview => {
+                let next = match MailView::INBOX.iter().position(|tab| *tab == self.view) {
+                    Some(index) => MailView::INBOX[(index + 1) % MailView::INBOX.len()],
+                    None => MailView::INBOX[0],
+                };
+                self.switch_view(next, cx);
+                true
+            }
+            InteractionAction::GoInbox if self.preview => {
+                self.navigate_to_folder(MailView::Primary, false, cx);
+                true
+            }
+            InteractionAction::GoSent if self.preview => {
+                self.navigate_to_folder(MailView::Sent, false, cx);
+                true
+            }
+            InteractionAction::GoDrafts if self.preview => {
+                self.show_drafts(window, cx);
+                true
+            }
+            InteractionAction::GoAll if self.preview => {
+                self.navigate_to_folder(MailView::Cached, false, cx);
+                true
+            }
+            InteractionAction::GoPinned if self.preview => {
+                self.navigate_to_folder(MailView::Cached, true, cx);
+                true
+            }
+            InteractionAction::GoSnoozed if self.preview => {
+                self.navigate_to_folder(MailView::Snoozed, false, cx);
+                true
+            }
+            InteractionAction::Teach if self.preview => {
+                self.work_page = None;
+                self.select_settings_section(Section::Sorting, cx);
+                self.focus.focus(window);
+                true
+            }
+            InteractionAction::Next => {
+                if !self.rows.is_empty() {
+                    self.confirm_trash = None;
+                    self.selected = (self.selected + 1).min(self.rows.len() - 1);
+                    self.reveal_mail_row(self.selected, ScrollStrategy::Bottom);
+                    cx.notify();
+                }
+                true
+            }
+            InteractionAction::Previous => {
+                if !self.rows.is_empty() {
+                    self.confirm_trash = None;
+                    self.selected = self.selected.saturating_sub(1);
+                    self.reveal_mail_row(self.selected, ScrollStrategy::Top);
+                    cx.notify();
+                }
+                true
+            }
+            InteractionAction::Open => {
+                if !self.rows.is_empty() {
+                    self.open_row(self.selected, cx);
+                }
+                true
+            }
+            InteractionAction::SelectMail => {
+                if !self.rows.is_empty() {
+                    self.toggle_selected_checked(cx);
+                }
+                true
+            }
+            InteractionAction::Done => {
+                if !self.rows.is_empty() {
+                    self.act(MailAction::Archive, cx);
+                }
+                true
+            }
+            InteractionAction::Inbox => {
+                if !self.rows.is_empty() {
+                    self.act(MailAction::Inbox, cx);
+                }
+                true
+            }
+            InteractionAction::Pin => {
+                if let Some(mail) = self.selected_mail() {
+                    let action = if mail.pinned {
+                        MailAction::Unpin
+                    } else {
+                        MailAction::Pin
+                    };
+                    self.act(action, cx);
+                }
+                true
+            }
+            InteractionAction::Read => {
+                if !self.rows.is_empty() {
+                    self.act(MailAction::Read, cx);
+                }
+                true
+            }
+            InteractionAction::Unread => {
+                if !self.rows.is_empty() {
+                    self.act(MailAction::Unread, cx);
+                }
+                true
+            }
+            InteractionAction::Snooze => {
+                if !self.rows.is_empty() {
+                    let action = if self.view == MailView::Snoozed {
+                        MailAction::Unsnooze
+                    } else {
+                        MailAction::Snooze {
+                            until: now_millis() + 3_600_000,
+                        }
+                    };
+                    self.act(action, cx);
+                }
+                true
+            }
+            InteractionAction::Reply => {
+                if self.open == Some(self.selected) {
+                    self.compose_from_reader(false, window, cx);
+                }
+                true
+            }
+            InteractionAction::ReplyAll => {
+                if self.open == Some(self.selected) {
+                    self.status = Some("Reply all is not available yet.".into());
+                    cx.notify();
+                }
+                true
+            }
+            InteractionAction::ForwardMail => {
+                if self.open == Some(self.selected) {
+                    self.compose_from_reader(true, window, cx);
+                }
+                true
+            }
+            InteractionAction::Density => true,
+            _ => false,
+        }
     }
 }
 
@@ -1852,6 +2125,32 @@ impl Render for Inbox {
                 }
             }))
             .on_key_down(cx.listener(Self::on_key))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|inbox, _, window, cx| {
+                    if !inbox.interaction.mouse_history || !inbox.preview {
+                        return;
+                    }
+                    if inbox.mail_page() {
+                        inbox.move_view_history(-1, window, cx);
+                    } else if inbox.settings_page.is_some() {
+                        inbox.settings_go_back(cx);
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|inbox, _, window, cx| {
+                    if !inbox.interaction.mouse_history || !inbox.preview {
+                        return;
+                    }
+                    if inbox.mail_page() {
+                        inbox.move_view_history(1, window, cx);
+                    } else if inbox.settings_page.is_some() {
+                        inbox.settings_go_forward(cx);
+                    }
+                }),
+            )
             .child(theme::pointer_modality())
             .on_mouse_up(
                 MouseButton::Left,

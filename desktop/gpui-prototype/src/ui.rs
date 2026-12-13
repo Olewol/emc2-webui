@@ -341,6 +341,7 @@ pub(crate) fn count_badge(count: usize) -> Div {
 }
 
 /// Plain muted shortcut hint without a keycap border or background.
+#[allow(dead_code)]
 pub(crate) fn shortcut_hint(key: SharedString) -> Div {
     div()
         .flex_none()

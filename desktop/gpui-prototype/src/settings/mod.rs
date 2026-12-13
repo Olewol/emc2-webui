@@ -6,6 +6,7 @@ mod appearance;
 mod compose;
 mod connections;
 mod inbox;
+mod interaction;
 mod logos;
 mod notifications;
 mod phone;
@@ -20,6 +21,7 @@ pub(crate) use accounts::AccountRename;
 
 use emc2_gpui_prototype::{
     custom_themes::{MAX_THEME_FILE_BYTES, MAX_THEME_NAME_LEN, PaletteField},
+    interaction::InteractionAction,
     mail::{
         AgentGrant, AutoLabel, AutoLabelDefinition, AutoLabelMatch, AutoLabelPreview,
         HistoryProgress, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView,
@@ -224,8 +226,21 @@ impl AutoLabelEditor {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum ShortcutCapture {
+    Single(InteractionAction),
+    Sequence {
+        action: InteractionAction,
+        first: Option<String>,
+    },
+}
+
 pub(crate) struct SettingsState {
     pub active_field: Option<SettingsField>,
+    pub shortcut_capture: Option<ShortcutCapture>,
+    pub interaction_help_mail_gestures: bool,
+    pub interaction_help_sequences: bool,
+    pub interaction_help_fixed: bool,
     pub busy: bool,
     pub status: Option<String>,
     pub error: Option<String>,
@@ -292,6 +307,10 @@ impl SettingsState {
     pub(crate) fn new() -> Self {
         Self {
             active_field: None,
+            shortcut_capture: None,
+            interaction_help_mail_gestures: false,
+            interaction_help_sequences: false,
+            interaction_help_fixed: false,
             busy: false,
             status: None,
             error: None,
@@ -347,6 +366,7 @@ impl SettingsState {
         self.error = None;
         self.active_field = None;
         self.jev_provider_menu_open = false;
+        self.shortcut_capture = None;
     }
 
     pub(crate) fn can_go_back(&self) -> bool {
@@ -542,6 +562,11 @@ impl Inbox {
     pub(crate) fn settings_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         if self.settings_page.is_none() {
             return false;
+        }
+        if self.settings_page == Some(Section::Interaction)
+            && self.settings_pages.shortcut_capture.is_some()
+        {
+            return self.handle_shortcut_capture(event, cx);
         }
         let Some(field) = self.settings_pages.active_field.clone() else {
             return false;

@@ -23,7 +23,7 @@ enum Run {
 
 struct Command {
     label: &'static str,
-    key: &'static str,
+    key: String,
     run: Run,
     disabled: Option<&'static str>,
 }
@@ -123,40 +123,57 @@ impl Inbox {
             .field
             .committed()
             .to_lowercase();
+        let key_for = |action: InteractionAction| self.interaction.shortcut_label(action);
         [
             (
                 "Selected email",
                 vec![
-                    ("Open", "Enter / O", Run::Open),
+                    ("Open", key_for(InteractionAction::Open), Run::Open),
                     (
                         if read {
                             "Mark as unread"
                         } else {
                             "Mark as read"
                         },
-                        "",
+                        key_for(if read {
+                            InteractionAction::Unread
+                        } else {
+                            InteractionAction::Read
+                        }),
                         Run::Mail(if read {
                             MailAction::Unread
                         } else {
                             MailAction::Read
                         }),
                     ),
-                    ("Move to Inbox", "V", Run::Mail(MailAction::Inbox)),
+                    (
+                        "Move to Inbox",
+                        key_for(InteractionAction::Inbox),
+                        Run::Mail(MailAction::Inbox),
+                    ),
                     (
                         if pinned { "Unpin email" } else { "Pin email" },
-                        "S",
+                        key_for(InteractionAction::Pin),
                         Run::Mail(if pinned {
                             MailAction::Unpin
                         } else {
                             MailAction::Pin
                         }),
                     ),
-                    ("Reply", "R", Run::Reply(false)),
-                    ("Forward message", "F", Run::Reply(true)),
-                    ("Archive", "E", Run::Mail(MailAction::Archive)),
+                    ("Reply", key_for(InteractionAction::Reply), Run::Reply(false)),
+                    (
+                        "Forward message",
+                        key_for(InteractionAction::ForwardMail),
+                        Run::Reply(true),
+                    ),
+                    (
+                        "Archive",
+                        key_for(InteractionAction::Done),
+                        Run::Mail(MailAction::Archive),
+                    ),
                     (
                         if snoozed { "Unsnooze" } else { "Snooze" },
-                        "B",
+                        key_for(InteractionAction::Snooze),
                         Run::Mail(if snoozed {
                             MailAction::Unsnooze
                         } else {
@@ -165,17 +182,29 @@ impl Inbox {
                             }
                         }),
                     ),
-                    ("Move to Trash", "", Run::Mail(MailAction::Trash)),
+                    ("Move to Trash", String::new(), Run::Mail(MailAction::Trash)),
                 ],
             ),
             (
                 "Navigation",
                 vec![
-                    ("New message", "C", Run::New),
-                    ("Drafts", "", Run::Drafts),
-                    ("Search all mail", "/", Run::Search),
-                    ("Refresh", "", Run::Sync),
-                    ("Undo last action", "", Run::Undo),
+                    (
+                        "New message",
+                        key_for(InteractionAction::Compose),
+                        Run::New,
+                    ),
+                    (
+                        "Drafts",
+                        key_for(InteractionAction::GoDrafts),
+                        Run::Drafts,
+                    ),
+                    (
+                        "Search all mail",
+                        key_for(InteractionAction::Search),
+                        Run::Search,
+                    ),
+                    ("Refresh", String::new(), Run::Sync),
+                    ("Undo last action", String::new(), Run::Undo),
                 ],
             ),
         ]
@@ -415,7 +444,7 @@ mod tests {
     fn command_search_matches_multiple_words_and_shortcuts() {
         let command = Command {
             label: "Move to Inbox",
-            key: "V",
+            key: "V".to_owned(),
             run: Run::Mail(MailAction::Inbox),
             disabled: Some("Select an email first"),
         };
