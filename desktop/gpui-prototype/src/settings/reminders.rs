@@ -185,6 +185,7 @@ impl Inbox {
                 .on_click(cx.listener(|inbox, _, _, cx| {
                     inbox.settings_page = None;
                     inbox.work_page = None;
+                    inbox.drafts_page = false;
                     inbox.switch_view(MailView::Waiting, cx);
                 })),
             ),

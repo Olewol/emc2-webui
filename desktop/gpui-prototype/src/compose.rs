@@ -57,14 +57,41 @@ impl Draft {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftSummary {
     pub id: String,
     pub account_id: String,
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub updated_at: u64,
     pub subject: String,
     #[serde(default)]
     pub to: Vec<String>,
+    #[serde(default)]
+    pub cc: Vec<String>,
+    #[serde(default)]
+    pub preview: String,
+    #[serde(default)]
+    pub attachment_count: usize,
+    #[serde(default)]
+    pub send_unknown: bool,
+}
+
+impl DraftSummary {
+    pub fn recipients_label(&self, private: bool) -> String {
+        if private {
+            return "••••••••".into();
+        }
+        if self.to.is_empty() && self.cc.is_empty() {
+            return "No recipient".into();
+        }
+        let mut all = Vec::with_capacity(self.to.len() + self.cc.len());
+        all.extend(self.to.iter().map(String::as_str));
+        all.extend(self.cc.iter().map(String::as_str));
+        all.join(", ")
+    }
 }
 
 pub(crate) fn collect_drafts<E>(
@@ -139,9 +166,22 @@ impl Outbox {
 }
 
 pub fn draft_outbox_status(draft: &Draft, outbox: &[Outbox]) -> Option<&'static str> {
+    outbox_lock_status(&draft.account_id, &draft.id, draft.send_unknown, outbox)
+}
+
+pub fn summary_outbox_status(draft: &DraftSummary, outbox: &[Outbox]) -> Option<&'static str> {
+    outbox_lock_status(&draft.account_id, &draft.id, draft.send_unknown, outbox)
+}
+
+fn outbox_lock_status(
+    account_id: &str,
+    draft_id: &str,
+    send_unknown: bool,
+    outbox: &[Outbox],
+) -> Option<&'static str> {
     let entry = outbox
         .iter()
-        .find(|entry| entry.account_id == draft.account_id && entry.source_draft_id == draft.id);
+        .find(|entry| entry.account_id == account_id && entry.source_draft_id == draft_id);
     if entry.is_some_and(|entry| entry.state == Delivery::Unknown) {
         return Some("Delivery unknown — draft is read-only. Do not resend.");
     }
@@ -155,9 +195,7 @@ pub fn draft_outbox_status(draft: &Draft, outbox: &[Outbox]) -> Option<&'static 
             _ => "Review this send in Outbox — draft is read-only.",
         });
     }
-    draft
-        .send_unknown
-        .then_some("Delivery unknown — draft is read-only. Do not resend.")
+    send_unknown.then_some("Delivery unknown — draft is read-only. Do not resend.")
 }
 
 #[cfg(test)]
@@ -283,6 +321,41 @@ mod tests {
         assert_eq!(
             draft_outbox_status(&draft, &[entry("account", "draft", "unknown")]),
             Some("Delivery unknown — draft is read-only. Do not resend.")
+        );
+    }
+
+    #[test]
+    fn draft_summary_parses_full_fields_and_respects_privacy_and_locks() {
+        let draft: DraftSummary = serde_json::from_value(json!({
+            "id": "d1",
+            "accountId": "acc",
+            "revision": 4,
+            "updatedAt": 1_700_000_000_000u64,
+            "to": ["alice@example.test"],
+            "cc": ["bob@example.test"],
+            "subject": "Quarterly update",
+            "preview": "Here are the numbers",
+            "attachmentCount": 2,
+            "sendUnknown": false
+        }))
+        .unwrap();
+        assert_eq!(draft.revision, 4);
+        assert_eq!(draft.updated_at, 1_700_000_000_000);
+        assert_eq!(draft.preview, "Here are the numbers");
+        assert_eq!(draft.attachment_count, 2);
+        assert_eq!(
+            draft.recipients_label(false),
+            "alice@example.test, bob@example.test"
+        );
+        assert_eq!(draft.recipients_label(true), "••••••••");
+        assert_eq!(summary_outbox_status(&draft, &[]), None);
+        let queued: Outbox = serde_json::from_value(json!({
+            "id": "send", "accountId": "acc", "sourceDraftId": "d1", "state": "pending"
+        }))
+        .unwrap();
+        assert_eq!(
+            summary_outbox_status(&draft, &[queued]),
+            Some("Queued in Outbox — draft is read-only.")
         );
     }
 }

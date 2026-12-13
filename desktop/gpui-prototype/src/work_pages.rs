@@ -267,6 +267,7 @@ impl Inbox {
     ) {
         self.close_theme_dialog(cx);
         self.settings_page = None;
+        self.drafts_page = false;
         self.work_page = Some(page);
         self.confirm_trash = None;
         self.load_work(page, cx);

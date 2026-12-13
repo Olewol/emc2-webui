@@ -257,6 +257,7 @@ impl Inbox {
                                             inbox.close_theme_dialog(cx);
                                             inbox.settings_page = None;
                                             inbox.work_page = None;
+                                            inbox.drafts_page = false;
                                             cx.notify();
                                         }
                                         if inbox.composer.is_none() && inbox.setup.is_none() {
@@ -612,6 +613,7 @@ impl Inbox {
                                 .on_click(cx.listener(|inbox, _, window, cx| {
                                     inbox.select_settings_section(Section::Accounts, cx);
                                     inbox.work_page = None;
+                                    inbox.drafts_page = false;
                                     inbox.confirm_trash = None;
                                     inbox.focus.focus(window);
                                     cx.notify();

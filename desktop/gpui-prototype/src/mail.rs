@@ -966,11 +966,21 @@ impl MailApi {
         csrf: &str,
         draft: &crate::compose::Draft,
     ) -> Result<serde_json::Value> {
+        self.delete_draft_by_id(csrf, &draft.account_id, &draft.id, draft.revision)
+    }
+
+    pub fn delete_draft_by_id(
+        &self,
+        csrf: &str,
+        account_id: &str,
+        id: &str,
+        revision: u64,
+    ) -> Result<serde_json::Value> {
         self.write(
             "DELETE",
-            &draft_route(&draft.account_id, Some(&draft.id))?,
+            &draft_route(account_id, Some(id))?,
             csrf,
-            &serde_json::json!({"revision": draft.revision}),
+            &serde_json::json!({"revision": revision}),
         )
     }
 

@@ -3,6 +3,7 @@ mod commands;
 mod compose_input;
 mod composer;
 mod controls;
+mod drafts_page;
 mod icons;
 #[cfg(target_os = "linux")]
 mod desktop_linux;
@@ -140,6 +141,9 @@ struct Inbox {
     /// The open workspace page; the working viewport shows it while set.
     work_page: Option<WorkPage>,
     work: work_pages::WorkState,
+    /// Whether the working viewport shows the dedicated full-page Drafts section.
+    drafts_page: bool,
+    drafts_state: drafts_page::DraftsState,
     sidebar: SidebarLayout,
     custom_themes: CustomThemeLibrary,
     system_dark: bool,
@@ -480,6 +484,8 @@ impl Inbox {
             settings_pages: settings::SettingsState::new(),
             work_page: initial_work_page,
             work: work_pages::WorkState::new(now_millis()),
+            drafts_page: false,
+            drafts_state: drafts_page::DraftsState::default(),
             sidebar,
             custom_themes,
             system_dark,
@@ -514,6 +520,14 @@ impl Inbox {
             && let Some(page) = self.work_page
         {
             self.load_work_if_needed(page, cx);
+        }
+        if self.preview
+            && self.drafts_page
+            && !self.drafts_state.loading
+            && !self.drafts_state.busy
+            && (!self.drafts_state.loaded || self.drafts_state.has_active_outbox())
+        {
+            self.refresh_drafts_page(cx);
         }
         if self.preview
             && !self.startup_saved_views_requested
@@ -654,7 +668,7 @@ impl Inbox {
         let Some(target_id) = self.pending_startup_saved_view.take() else {
             return;
         };
-        if self.settings_page.is_some() || self.work_page.is_some() {
+        if self.settings_page.is_some() || self.work_page.is_some() || self.drafts_page {
             return;
         }
         let view = self
@@ -671,6 +685,7 @@ impl Inbox {
     pub(crate) fn open_saved_view(&mut self, view: &SavedView, cx: &mut Context<Self>) {
         self.settings_page = None;
         self.work_page = None;
+        self.drafts_page = false;
         let target_view = match view.definition.as_ref() {
             Some(def) => match def.view.as_str() {
                 "snoozed" => MailView::Snoozed,
@@ -715,7 +730,11 @@ impl Inbox {
         if self.account_filter != filter {
             self.account_filter = filter;
             self.controls.clear_checked();
-            self.display_view(self.view, cx);
+            if self.drafts_page {
+                cx.notify();
+            } else {
+                self.display_view(self.view, cx);
+            }
         }
     }
 
@@ -865,14 +884,15 @@ impl Inbox {
         self.set_appearance_mode(next, cx);
     }
 
-    /// Whether the working viewport shows mail rather than Settings or a workspace page.
+    /// Whether the working viewport shows mail rather than Settings, Drafts, or a workspace page.
     fn mail_page(&self) -> bool {
-        self.settings_page.is_none() && self.work_page.is_none()
+        self.settings_page.is_none() && self.work_page.is_none() && !self.drafts_page
     }
 
     fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings_page.take().is_none() {
             self.work_page = None;
+            self.drafts_page = false;
             self.confirm_trash = None;
             self.select_settings_section(Section::Accounts, cx);
         } else {
@@ -886,6 +906,7 @@ impl Inbox {
     fn show_account_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.composer.is_none() {
             self.work_page = None;
+            self.drafts_page = false;
             self.confirm_trash = None;
             self.status = None;
             self.select_settings_section(Section::Accounts, cx);
@@ -923,6 +944,8 @@ impl Inbox {
             "Settings"
         } else if let Some(page) = self.work_page {
             page.label()
+        } else if self.drafts_page {
+            "Drafts"
         } else if self.setup.is_some() {
             "Add account"
         } else if self.view.inbox_tab().is_some() {
@@ -999,6 +1022,7 @@ impl Inbox {
         self.close_theme_dialog(cx);
         self.settings_page = None;
         self.work_page = None;
+        self.drafts_page = false;
         self.close_reader();
         self.selected = 0;
         self.view = view;
@@ -1517,6 +1541,7 @@ impl Inbox {
             }
             match event.keystroke.key.as_str() {
                 "escape" if self.settings_page.is_some() => self.toggle_settings(window, cx),
+                "escape" if self.drafts_page => self.close_drafts_page(window, cx),
                 "escape" => self.close_work_page(window, cx),
                 "tab" if modifiers.shift => window.focus_prev(),
                 "tab" => window.focus_next(),
@@ -1573,6 +1598,16 @@ impl Inbox {
                         )
                     {
                         self.settings_go_forward(cx);
+                    } else if self.drafts_page
+                        && self.preview
+                        && self.interaction.matches_shortcut(
+                            &binding,
+                            InteractionAction::Compose,
+                            None,
+                            is_macos,
+                        )
+                    {
+                        self.show_composer(window, cx);
                     } else {
                         return;
                     }
@@ -1745,6 +1780,7 @@ impl Inbox {
             }
             InteractionAction::Help if self.preview => {
                 self.work_page = None;
+                self.drafts_page = false;
                 self.confirm_trash = None;
                 self.select_settings_section(Section::Interaction, cx);
                 self.focus.focus(window);
@@ -1817,6 +1853,7 @@ impl Inbox {
             }
             InteractionAction::Teach if self.preview => {
                 self.work_page = None;
+                self.drafts_page = false;
                 self.select_settings_section(Section::Sorting, cx);
                 self.focus.focus(window);
                 true
@@ -2214,6 +2251,9 @@ impl Render for Inbox {
                             })
                             .when_some(self.work_page, |viewport, page| {
                                 viewport.child(self.work_view(page, cx))
+                            })
+                            .when(self.drafts_page, |viewport| {
+                                viewport.child(self.drafts_view(cx))
                             })
                             .when(self.mail_page(), |viewport| {
                                 viewport
