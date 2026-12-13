@@ -4,9 +4,12 @@
 //! buttons, icon controls, segmented tabs, switches, cards and text rows from
 //! this module so spacing, radii and focus behavior stay uniform.
 
+use std::{f32::consts::FRAC_PI_2, f32::consts::PI, time::Duration};
+
 use gpui::{
-    AnyElement, Context, Div, ElementId, FocusHandle, FontWeight, IntoElement, MouseButton,
-    SharedString, Stateful, Window, div, prelude::*, px, rgb,
+    Animation, AnimationExt, AnyElement, Context, Div, ElementId, FocusHandle, FontWeight,
+    IntoElement, MouseButton, SharedString, Stateful, Transformation, Window, div,
+    ease_out_quint, prelude::*, px, radians, rgb,
 };
 
 use crate::theme;
@@ -526,4 +529,345 @@ pub(crate) fn text_line(text: impl Into<SharedString>, size: f32, color: u32) ->
         .text_size(px(size))
         .text_color(rgb(color))
         .child(text.into())
+}
+
+const DISCLOSURE_ANIMATION_MS: u64 = 160;
+const DROPDOWN_ANIMATION_MS: u64 = 140;
+
+/// Smoothly fades and settles a newly revealed dropdown menu or disclosure body.
+pub(crate) fn animated_reveal(
+    id: impl Into<ElementId>,
+    child: impl IntoElement,
+) -> AnyElement {
+    div()
+        .w_full()
+        .child(child)
+        .with_animation(
+            id,
+            Animation::new(Duration::from_millis(DISCLOSURE_ANIMATION_MS))
+                .with_easing(ease_out_quint()),
+            |el, delta| el.opacity(0.2 + 0.8 * delta).mt(px(-4. * (1. - delta))),
+        )
+        .into_any_element()
+}
+
+/// Chevron icon for expandable disclosures: points right at rest and smoothly
+/// rotates 90 degrees downward when expanded.
+pub(crate) fn disclosure_chevron(
+    id: impl Into<ElementId>,
+    open: bool,
+    color: u32,
+) -> AnyElement {
+    if open {
+        theme::icon("chevron-right")
+            .size(px(12.))
+            .text_color(rgb(color))
+            .with_animation(
+                id,
+                Animation::new(Duration::from_millis(DISCLOSURE_ANIMATION_MS))
+                    .with_easing(ease_out_quint()),
+                |icon, delta| icon.with_transformation(Transformation::rotate(radians(FRAC_PI_2 * delta))),
+            )
+            .into_any_element()
+    } else {
+        theme::icon("chevron-right")
+            .size(px(12.))
+            .text_color(rgb(color))
+            .into_any_element()
+    }
+}
+
+/// Chevron icon for dropdown triggers: points down at rest and smoothly
+/// rotates 180 degrees upward when open.
+pub(crate) fn dropdown_chevron(
+    id: impl Into<ElementId>,
+    open: bool,
+    color: u32,
+) -> AnyElement {
+    if open {
+        theme::icon("chevron")
+            .size(px(12.))
+            .text_color(rgb(color))
+            .with_animation(
+                id,
+                Animation::new(Duration::from_millis(DROPDOWN_ANIMATION_MS))
+                    .with_easing(ease_out_quint()),
+                |icon, delta| icon.with_transformation(Transformation::rotate(radians(PI * delta))),
+            )
+            .into_any_element()
+    } else {
+        theme::icon("chevron")
+            .size(px(12.))
+            .text_color(rgb(color))
+            .into_any_element()
+    }
+}
+
+/// Select/dropdown trigger button with clear resting border, surface fill,
+/// hover elevation, and trailing animated chevron affordance.
+pub(crate) fn dropdown_trigger(
+    id: impl Into<ElementId>,
+    chevron_id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    open: bool,
+    enabled: bool,
+) -> Stateful<Div> {
+    let palette = theme::palette();
+    let chevron_color = if open { palette.accent } else { palette.muted };
+    div()
+        .id(id.into())
+        .h(px(theme::CONTROL_HEIGHT))
+        .min_w(px(136.))
+        .px_3()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .rounded(px(theme::CONTROL_RADIUS))
+        .border_1()
+        .border_color(rgb(if open {
+            palette.accent
+        } else {
+            palette.rule
+        }))
+        .bg(rgb(if open {
+            palette.selected
+        } else {
+            palette.soft
+        }))
+        .text_size(px(theme::LABEL_SIZE))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(palette.ink))
+        .tab_index(0)
+        .focus(theme::focus_ring)
+        .child(div().truncate().child(label.into()))
+        .child(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(dropdown_chevron(chevron_id, open, chevron_color)),
+        )
+        .map(|button| {
+            if enabled {
+                keep_pointer_focus(button).cursor_pointer().hover(move |button| {
+                    button
+                        .bg(rgb(if open {
+                            palette.selected
+                        } else {
+                            palette.control_hover
+                        }))
+                        .border_color(rgb(if open {
+                            palette.accent
+                        } else {
+                            palette.control_border
+                        }))
+                })
+            } else {
+                button.opacity(0.55).cursor_default()
+            }
+        })
+}
+
+/// Elevated dropdown menu container with shadow and smooth reveal animation.
+pub(crate) fn dropdown_menu(
+    id: impl Into<ElementId>,
+    items: Vec<AnyElement>,
+) -> AnyElement {
+    let palette = theme::palette();
+    animated_reveal(
+        id,
+        theme::menu_shadow(div())
+            .w_full()
+            .p_1()
+            .rounded(px(theme::CARD_RADIUS))
+            .border_1()
+            .border_color(rgb(palette.quiet_border))
+            .bg(rgb(palette.raised))
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .children(items),
+    )
+}
+
+/// Selectable option row inside `dropdown_menu` with hover highlight and active check.
+pub(crate) fn dropdown_item(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    detail: Option<SharedString>,
+    selected: bool,
+) -> Stateful<Div> {
+    let palette = theme::palette();
+    keep_pointer_focus(div().id(id.into()))
+        .w_full()
+        .px_2p5()
+        .py_1p5()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .rounded(px(theme::SEGMENT_RADIUS))
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .tab_index(0)
+        .focus(theme::focus_ring)
+        .cursor_pointer()
+        .bg(if selected {
+            rgb(palette.selected).into()
+        } else {
+            gpui::transparent_black()
+        })
+        .hover(move |row| {
+            row.bg(rgb(if selected {
+                palette.selected
+            } else {
+                palette.control_hover
+            }))
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_size(px(theme::LABEL_SIZE))
+                        .font_weight(if selected {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .text_color(rgb(palette.ink))
+                        .child(label.into()),
+                )
+                .when_some(detail, |col, detail| {
+                    col.child(
+                        div()
+                            .text_size(px(theme::PREVIEW_SIZE))
+                            .text_color(rgb(palette.muted))
+                            .child(detail),
+                    )
+                }),
+        )
+        .when(selected, |row| {
+            row.child(
+                theme::icon("check")
+                    .size(px(14.))
+                    .flex_none()
+                    .text_color(rgb(palette.accent)),
+            )
+        })
+}
+
+/// Interactive expandable disclosure row header with clear hover affordance,
+/// optional trailing action hint, and an animated chevron badge.
+#[allow(dead_code)]
+pub(crate) fn disclosure_header(
+    id: impl Into<ElementId>,
+    chevron_id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    detail: Option<SharedString>,
+    trailing_label: Option<SharedString>,
+    open: bool,
+) -> Stateful<Div> {
+    let palette = theme::palette();
+    keep_pointer_focus(div().id(id.into()))
+        .w_full()
+        .min_h(px(52.))
+        .px_4()
+        .py_2()
+        .flex()
+        .items_center()
+        .gap_3()
+        .cursor_pointer()
+        .tab_index(0)
+        .focus(theme::focus_ring)
+        .bg(if open {
+            rgb(palette.soft).into()
+        } else {
+            gpui::transparent_black()
+        })
+        .hover(move |row| row.bg(rgb(palette.control_hover)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_size(px(theme::LABEL_SIZE))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(palette.ink))
+                        .child(label.into()),
+                )
+                .when_some(detail, |text, detail| {
+                    text.child(
+                        div()
+                            .text_size(px(theme::PREVIEW_SIZE))
+                            .text_color(rgb(palette.muted))
+                            .child(detail),
+                    )
+                }),
+        )
+        .when_some(trailing_label, |row, hint| {
+            row.child(
+                div()
+                    .flex_none()
+                    .text_size(px(theme::PREVIEW_SIZE))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(if open { palette.accent } else { palette.muted }))
+                    .child(hint),
+            )
+        })
+        .child(
+            div()
+                .size(px(22.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(theme::CONTROL_RADIUS))
+                .border_1()
+                .border_color(rgb(if open {
+                    palette.accent
+                } else {
+                    palette.rule
+                }))
+                .bg(rgb(if open {
+                    palette.selected
+                } else {
+                    palette.soft
+                }))
+                .child(disclosure_chevron(
+                    chevron_id,
+                    open,
+                    if open { palette.accent } else { palette.muted },
+                )),
+        )
+}
+
+/// Animated expandable disclosure body panel inside a Settings card.
+pub(crate) fn disclosure_body(
+    id: impl Into<ElementId>,
+    content: impl IntoElement,
+) -> AnyElement {
+    let palette = theme::palette();
+    animated_reveal(
+        id,
+        div()
+            .w_full()
+            .px_4()
+            .py_3()
+            .border_t_1()
+            .border_color(rgb(palette.rule))
+            .bg(rgb(palette.soft))
+            .child(content),
+    )
 }

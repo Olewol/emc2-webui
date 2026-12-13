@@ -11,8 +11,8 @@ use crate::{
     sidebar::rail_control,
     theme,
     ui::{
-        ActionKind, action_button as account_action, card as settings_card, keep_pointer_focus,
-        setting_row, shortcut_hint, switch,
+        ActionKind, action_button as account_action, card as settings_card, icon_button,
+        keep_pointer_focus, setting_row, shortcut_hint, switch,
     },
 };
 
@@ -67,6 +67,53 @@ impl Inbox {
                             }))
                     }))
             }));
+        let can_back = self.settings_pages.can_go_back();
+        let can_forward = self.settings_pages.can_go_forward();
+        let top_bar = div()
+            .w_full()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .child(
+                div()
+                    .text_size(px(theme::PREVIEW_SIZE))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(palette.muted))
+                    .child(section.group().label()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        icon_button("settings-back", "back", "Previous settings section")
+                            .when(!can_back, |b| b.opacity(0.4).cursor_default())
+                            .when(can_back, |b| {
+                                b.on_click(cx.listener(|inbox, _, _, cx| {
+                                    inbox.settings_go_back(cx);
+                                }))
+                            }),
+                    )
+                    .child(
+                        icon_button("settings-forward", "chevron-right", "Next settings section")
+                            .when(!can_forward, |b| b.opacity(0.4).cursor_default())
+                            .when(can_forward, |b| {
+                                b.on_click(cx.listener(|inbox, _, _, cx| {
+                                    inbox.settings_go_forward(cx);
+                                }))
+                            }),
+                    )
+                    .child(
+                        icon_button("settings-close", "close", "Close settings").on_click(
+                            cx.listener(|inbox, _, window, cx| {
+                                inbox.settings_pages.clear_feedback();
+                                inbox.toggle_settings(window, cx);
+                            }),
+                        ),
+                    ),
+            );
         let body = div()
             .id("settings-body")
             .flex_1()
@@ -86,12 +133,7 @@ impl Inbox {
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(
-                                div()
-                                    .text_size(px(theme::PREVIEW_SIZE))
-                                    .text_color(rgb(palette.muted))
-                                    .child(section.group().label()),
-                            )
+                            .child(top_bar)
                             .child(
                                 div()
                                     .text_size(px(20.))

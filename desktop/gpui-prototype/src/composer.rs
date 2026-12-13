@@ -1129,7 +1129,7 @@ impl Inbox {
             .child(formatting)
             .child(div().flex().flex_wrap().items_center().gap_2()
                 .child("Undo delay")
-                .child(compose_button("undo-delay", delay).gap_1().child(theme::icon("chevron")).on_click(cx.listener(|inbox, _, _, cx| {
+                .child(crate::ui::dropdown_trigger("undo-delay", "undo-delay-chevron", delay, form.undo_menu, !form.busy).on_click(cx.listener(|inbox, _, _, cx| {
                     let form = inbox.composer.as_mut().unwrap();
                     if !form.busy {
                         form.undo_menu = !form.undo_menu;
@@ -1142,12 +1142,25 @@ impl Inbox {
                     cx.notify();
                 }))))
             .when(form.undo_menu && !form.busy, |column| column.child(
-                div().flex().flex_wrap().gap_1().children([
-                    ("undo-off", "Off", 0), ("undo-five", "5 seconds", 5), ("undo-ten", "10 seconds", 10),
-                    ("undo-thirty", "30 seconds", 30),
-                ].map(|(id, label, seconds)| compose_button(id, label).on_click(cx.listener(
-                    move |inbox, _, _, cx| inbox.change_undo_delay(seconds, cx),
-                ))))))
+                crate::ui::dropdown_menu(
+                    "undo-delay-menu",
+                    [
+                        ("undo-off", "Off", 0u64),
+                        ("undo-five", "5 seconds", 5),
+                        ("undo-ten", "10 seconds", 10),
+                        ("undo-thirty", "30 seconds", 30),
+                    ]
+                    .into_iter()
+                    .map(|(id, label, seconds)| {
+                        crate::ui::dropdown_item(id, label, None, form.undo_delay.unwrap_or(10) == seconds)
+                            .on_click(cx.listener(move |inbox, _, _, cx| {
+                                inbox.change_undo_delay(seconds, cx)
+                            }))
+                            .into_any_element()
+                    })
+                    .collect(),
+                ),
+            ))
             .when(form.about_undo, |column| column.child("Cancel before submission. No recall after acceptance."))
     }
 

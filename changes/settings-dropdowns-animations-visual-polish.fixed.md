@@ -1,0 +1,1 @@
+Added shared animated GPUI dropdown and disclosure primitives, upgraded sidebar folds, composer undo-delay, Jev provider dropdown, and template disclosures, and added Settings back/forward/close navigation chrome.

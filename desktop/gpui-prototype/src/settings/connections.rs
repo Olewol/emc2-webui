@@ -3,8 +3,8 @@ use gpui::{Context, Div, div, prelude::*};
 use crate::Inbox;
 
 use super::{
-    ActionKind, JEV_PROVIDERS, SettingsField, compact_button, section_heading, segment_tab,
-    segmented_group, setting_row, settings_card, status_pill,
+    ActionKind, JEV_PROVIDERS, SettingsField, compact_button, section_heading, setting_row,
+    settings_card, status_pill,
 };
 
 impl Inbox {
@@ -152,7 +152,12 @@ impl Inbox {
                 .into_any_element(),
         ]);
 
-        let jev_card = settings_card(vec![
+        let current_provider_label = JEV_PROVIDERS
+            .iter()
+            .find(|(id, _)| *id == self.settings_pages.jev_provider)
+            .map_or("Typesafe", |(_, label)| *label);
+        let provider_open = self.settings_pages.jev_provider_menu_open;
+        let mut jev_rows = vec![
             setting_row(
                 "Sorting provider (Jev)",
                 Some("Optional AI decision model for classifying incoming mail.".into()),
@@ -167,20 +172,62 @@ impl Inbox {
             ),
             setting_row(
                 "Provider",
-                None,
-                segmented_group(JEV_PROVIDERS.into_iter().map(|(id, label)| {
-                    let tab_id = match id {
-                        "vercel" => "jev-prov-vercel",
-                        "openrouter" => "jev-prov-openrouter",
-                        _ => "jev-prov-typesafe",
-                    };
-                    segment_tab(tab_id, label, None, self.settings_pages.jev_provider == id)
-                        .on_click(cx.listener(move |inbox, _, _, cx| {
-                            inbox.settings_pages.jev_provider = id.to_owned();
-                            cx.notify();
-                        }))
+                Some("Choose which model host runs automatic mail classification.".into()),
+                crate::ui::dropdown_trigger(
+                    "jev-provider-dropdown",
+                    "jev-provider-chevron",
+                    current_provider_label,
+                    provider_open,
+                    !busy,
+                )
+                .on_click(cx.listener(|inbox, _, _, cx| {
+                    if !inbox.settings_pages.busy {
+                        inbox.settings_pages.jev_provider_menu_open =
+                            !inbox.settings_pages.jev_provider_menu_open;
+                        cx.notify();
+                    }
                 })),
             ),
+        ];
+        if provider_open {
+            jev_rows.push(
+                div()
+                    .w_full()
+                    .px_4()
+                    .py_2()
+                    .child(crate::ui::dropdown_menu(
+                        "jev-provider-menu",
+                        JEV_PROVIDERS
+                            .into_iter()
+                            .map(|(id, label)| {
+                                let detail = match id {
+                                    "vercel" => "Vercel AI Gateway",
+                                    "openrouter" => "OpenRouter model routing",
+                                    _ => "Default Emc² sorting endpoint",
+                                };
+                                crate::ui::dropdown_item(
+                                    match id {
+                                        "vercel" => "jev-prov-vercel",
+                                        "openrouter" => "jev-prov-openrouter",
+                                        _ => "jev-prov-typesafe",
+                                    },
+                                    label,
+                                    Some(detail.into()),
+                                    self.settings_pages.jev_provider == id,
+                                )
+                                .on_click(cx.listener(move |inbox, _, _, cx| {
+                                    inbox.settings_pages.jev_provider = id.to_owned();
+                                    inbox.settings_pages.jev_provider_menu_open = false;
+                                    cx.notify();
+                                }))
+                                .into_any_element()
+                            })
+                            .collect(),
+                    ))
+                    .into_any_element(),
+            );
+        }
+        jev_rows.push(
             div()
                 .w_full()
                 .px_4()
@@ -211,7 +258,8 @@ impl Inbox {
                     ),
                 ))
                 .into_any_element(),
-        ]);
+        );
+        let jev_card = settings_card(jev_rows);
 
         div()
             .flex()

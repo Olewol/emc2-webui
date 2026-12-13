@@ -236,15 +236,13 @@ impl Inbox {
         )];
 
         if let Some(draft) = &self.settings_pages.editing_template {
-            template_rows.push(
+            template_rows.push(crate::ui::disclosure_body(
+                "template-editor-reveal",
                 div()
                     .w_full()
-                    .px_4()
-                    .py_3()
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .bg(rgb(palette.soft))
                     .child(self.settings_text_box(
                         "template-name-input",
                         SettingsField::TemplateName,
@@ -333,9 +331,8 @@ impl Inbox {
                                     }),
                                 ),
                             ),
-                    )
-                    .into_any_element(),
-            );
+                    ),
+            ));
         }
 
         if prefs.templates.is_empty() && self.settings_pages.editing_template.is_none() {

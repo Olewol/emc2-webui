@@ -38,28 +38,34 @@ impl Inbox {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let folded = self.sidebar.folded(heading);
+        let palette = theme::palette();
         keep_pointer_focus(div().id(label))
+            .w_full()
             .h(px(theme::NAV_HEADING_HEIGHT))
             .px_2()
             .flex()
             .items_center()
+            .justify_between()
             .gap_1()
             .rounded(px(theme::CONTROL_RADIUS))
             .text_size(px(theme::PREVIEW_SIZE))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(theme::palette().muted))
+            .text_color(rgb(palette.muted))
             .cursor_pointer()
-            .hover(|row| row.text_color(rgb(theme::palette().ink)))
+            .hover(move |row| {
+                row.bg(rgba(palette.nav_selected))
+                    .text_color(rgb(palette.ink))
+            })
             .tab_index(0)
             .border_1()
             .border_color(gpui::transparent_black())
             .focus(theme::focus_ring)
             .child(label)
-            .child(
-                theme::icon(if folded { "chevron-right" } else { "chevron" })
-                    .size(px(12.))
-                    .text_color(rgb(theme::palette().muted)),
-            )
+            .child(crate::ui::disclosure_chevron(
+                ("rail-section-chevron", heading as usize),
+                !folded,
+                palette.muted,
+            ))
             .on_click(cx.listener(move |inbox, _, _, cx| inbox.toggle_fold(heading, cx)))
     }
 
