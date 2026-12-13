@@ -179,31 +179,30 @@ pub async fn put_privacy(
     }
 }
 
-pub async fn save_config(
-    store: Inject<Store>,
-    settings: Inject<Settings>,
-    dispatch: Inject<Dispatch>,
-    request: Request,
-) -> Response {
-    let Some(input) = json_input(&request).filter(Value::is_object) else {
-        return error(StatusCode::BAD_REQUEST, "Invalid connection settings.");
-    };
+fn parse_config_updates(input: &Value) -> Result<serde_json::Map<String, Value>, String> {
+    if !input.is_object() {
+        return Err("Invalid connection settings.".into());
+    }
     let mut updates = serde_json::Map::new();
     for (key, field) in [
         ("googleClientId", "GOOGLE_CLIENT_ID"),
         ("googleClientSecret", "GOOGLE_CLIENT_SECRET"),
+        ("microsoftClientId", "MICROSOFT_CLIENT_ID"),
+        ("microsoftClientSecret", "MICROSOFT_CLIENT_SECRET"),
+        ("microsoftTenantId", "MICROSOFT_TENANT_ID"),
         ("jevApiKey", "TYPESAFE_API_KEY"),
     ] {
         if let Some(value) = input.get(key) {
             let Some(value) = value.as_str().map(str::trim).filter(|s| {
                 wire_json::units(s).take(2001).count() <= 2000 && !s.contains(['\r', '\n'])
             }) else {
-                return error(
-                    StatusCode::BAD_REQUEST,
-                    "Use a single-line credential of at most 2000 characters.",
-                );
+                return Err("Use a single-line credential of at most 2000 characters.".into());
             };
             if !value.is_empty() {
+                if key == "microsoftTenantId" {
+                    crate::providers::microsoft_oauth::microsoft_tenant(Some(value))
+                        .map_err(|err| err.to_string())?;
+                }
                 updates.insert(field.into(), value.into());
             }
         }
@@ -213,10 +212,26 @@ pub async fn save_config(
             provider.as_str(),
             Some("typesafe" | "vercel" | "openrouter")
         ) {
-            return error(StatusCode::BAD_REQUEST, "Choose a decision model provider.");
+            return Err("Choose a decision model provider.".into());
         }
         updates.insert("TYPESAFE_PROVIDER".into(), provider.clone());
     }
+    Ok(updates)
+}
+
+pub async fn save_config(
+    store: Inject<Store>,
+    settings: Inject<Settings>,
+    dispatch: Inject<Dispatch>,
+    request: Request,
+) -> Response {
+    let Some(input) = json_input(&request) else {
+        return error(StatusCode::BAD_REQUEST, "Invalid connection settings.");
+    };
+    let updates = match parse_config_updates(&input) {
+        Ok(updates) => updates,
+        Err(message) => return error(StatusCode::BAD_REQUEST, &message),
+    };
     if settings.preview_read_only_config {
         return error(
             StatusCode::BAD_REQUEST,
@@ -364,4 +379,52 @@ fn type_error(expected: &str, input: Option<&Value>) -> String {
         Some(Value::Object(_)) => "object",
     };
     format!("Invalid input: expected {expected}, received {actual}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_config_updates;
+    use serde_json::json;
+
+    #[test]
+    fn parses_microsoft_oauth_fields() {
+        let updates = parse_config_updates(&json!({
+            "microsoftClientId": "  ms-client-123  ",
+            "microsoftClientSecret": "ms-secret-456",
+            "microsoftTenantId": "organizations",
+        }))
+        .unwrap();
+        assert_eq!(updates["MICROSOFT_CLIENT_ID"], "ms-client-123");
+        assert_eq!(updates["MICROSOFT_CLIENT_SECRET"], "ms-secret-456");
+        assert_eq!(updates["MICROSOFT_TENANT_ID"], "organizations");
+    }
+
+    #[test]
+    fn omits_blank_microsoft_fields_so_saved_values_remain() {
+        let updates = parse_config_updates(&json!({
+            "microsoftClientId": "   ",
+            "microsoftClientSecret": "",
+            "microsoftTenantId": " ",
+        }))
+        .unwrap();
+        assert!(updates.is_empty());
+    }
+
+    #[test]
+    fn rejects_invalid_microsoft_tenant_id() {
+        let err = parse_config_updates(&json!({
+            "microsoftTenantId": "../evil",
+        }))
+        .unwrap_err();
+        assert!(err.contains("Microsoft tenant ID"));
+    }
+
+    #[test]
+    fn rejects_multiline_microsoft_credentials() {
+        let err = parse_config_updates(&json!({
+            "microsoftClientSecret": "line1\nline2",
+        }))
+        .unwrap_err();
+        assert!(err.contains("single-line"));
+    }
 }

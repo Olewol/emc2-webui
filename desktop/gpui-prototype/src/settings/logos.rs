@@ -1,8 +1,8 @@
-use gpui::{Context, Div, SharedString, div, prelude::*};
+use gpui::{Context, Div, SharedString, div, prelude::*, px, rgb};
 
-use crate::Inbox;
+use crate::{Inbox, theme};
 
-use super::{ActionKind, compact_button, setting_row, settings_card};
+use super::{ActionKind, compact_button, help_disclosure_toggle, setting_row, settings_card};
 
 impl Inbox {
     fn sync_sender_logos(&mut self, cx: &mut Context<Self>) {
@@ -21,9 +21,15 @@ impl Inbox {
                 inbox.settings_pages.busy = false;
                 match result {
                     Ok(summary) => {
+                        let domain_word = if summary.total == 1 {
+                            "domain"
+                        } else {
+                            "domains"
+                        };
                         inbox.settings_pages.status = Some(format!(
-                            "Checked {} domains: {} found, {} missing{}.",
+                            "Logos scanned: {} company {}, {} found, {} not in the library{}.",
                             summary.total,
+                            domain_word,
                             summary.found,
                             summary.missing,
                             if summary.failed > 0 {
@@ -43,27 +49,71 @@ impl Inbox {
         .detach();
     }
 
-
     pub(crate) fn branding_section(&self, cx: &mut Context<Self>) -> Div {
+        let palette = theme::palette();
         let busy = self.settings_pages.busy;
-        let detail = if let Some(summary) = &self.settings_pages.logo_sync {
-            format!(
-                "Last sync checked {} domains ({} logos cached, {} missing).",
-                summary.total, summary.found, summary.missing
-            )
-        } else {
-            "Fetch and cache company logos for sender domains in your inbox.".to_owned()
-        };
+        let about_open = self.settings_pages.logos_about_open;
+        let detail = self.settings_pages.logo_sync.as_ref().map(|summary| {
+            let domain_word = if summary.total == 1 {
+                "domain"
+            } else {
+                "domains"
+            };
+            SharedString::from(format!(
+                "Last scan checked {} company {} ({} found, {} not in the library).",
+                summary.total, domain_word, summary.found, summary.missing
+            ))
+        });
+
         div()
             .flex()
             .flex_col()
             .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div().flex().child(
+                            help_disclosure_toggle(
+                                "logos-about-toggle",
+                                "About company logos",
+                                about_open,
+                            )
+                            .on_click(cx.listener(|inbox, _, _, cx| {
+                                inbox.settings_pages.logos_about_open =
+                                    !inbox.settings_pages.logos_about_open;
+                                cx.notify();
+                            })),
+                        ),
+                    )
+                    .when(about_open, |section| {
+                        section.child(
+                            div()
+                                .w_full()
+                                .p_3()
+                                .rounded(px(theme::CONTROL_RADIUS))
+                                .border_1()
+                                .border_color(rgb(palette.rule))
+                                .bg(rgb(palette.soft))
+                                .text_size(px(theme::PREVIEW_SIZE))
+                                .text_color(rgb(palette.muted))
+                                .child("Fetch missing company logos for cached senders from theSVG, an open brand icon library. Logos stay cached on this computer; unknown companies keep their letter."),
+                        )
+                    }),
+            )
             .child(settings_card(vec![setting_row(
-                "Sender logo cache",
-                Some(SharedString::from(detail)),
+                "Company logos",
+                detail,
                 compact_button(
                     "settings-sync-logos",
-                    if busy { "Syncing…" } else { "Sync logos" }, ActionKind::Secondary,
+                    if busy {
+                        "Fetching…"
+                    } else {
+                        "Fetch company logos"
+                    },
+                    ActionKind::Secondary,
                     !busy,
                 )
                 .on_click(cx.listener(|inbox, _, _, cx| {
@@ -73,5 +123,4 @@ impl Inbox {
                 })),
             )]))
     }
-
 }

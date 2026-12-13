@@ -1,0 +1,1 @@
+Settings > Google and connections, Phone access, and Sender logos in the GPUI app now match the Electron setup guides, Microsoft OAuth configuration (persisted by `server-rs`), connection help, refresh/browser-host guidance, and company logo disclosure.

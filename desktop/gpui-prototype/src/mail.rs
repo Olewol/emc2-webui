@@ -41,6 +41,10 @@ pub struct Snapshot {
     #[serde(default)]
     pub microsoft_configured: bool,
     #[serde(default)]
+    pub microsoft_client_id: Option<String>,
+    #[serde(default)]
+    pub microsoft_tenant_id: Option<String>,
+    #[serde(default)]
     pub jev_configured: bool,
     #[serde(default)]
     pub jev_provider: String,
@@ -162,6 +166,8 @@ pub struct PhoneAccessStatus {
     pub state: String,
     #[serde(default)]
     pub can_manage: bool,
+    #[serde(default)]
+    pub has_route: bool,
     #[serde(default)]
     pub message: Option<String>,
     #[serde(default)]
@@ -1033,6 +1039,10 @@ impl MailApi {
         Ok(())
     }
 
+    pub fn oauth_redirect_uri(&self, provider: &str) -> String {
+        format!("http://127.0.0.1:{}/api/oauth/{provider}/callback", self.port)
+    }
+
     pub fn save_config(
         &self,
         csrf: &str,
@@ -1059,6 +1069,28 @@ impl MailApi {
         Ok(())
     }
 
+    pub fn save_microsoft_config(
+        &self,
+        csrf: &str,
+        client_id: Option<&str>,
+        client_secret: Option<&str>,
+        tenant_id: Option<&str>,
+    ) -> Result<()> {
+        let mut body = serde_json::Map::new();
+        if let Some(v) = client_id.filter(|s| !s.trim().is_empty()) {
+            body.insert("microsoftClientId".into(), v.trim().into());
+        }
+        if let Some(v) = client_secret.filter(|s| !s.trim().is_empty()) {
+            body.insert("microsoftClientSecret".into(), v.trim().into());
+        }
+        if let Some(v) = tenant_id.filter(|s| !s.trim().is_empty()) {
+            body.insert("microsoftTenantId".into(), v.trim().into());
+        }
+        let _: serde::de::IgnoredAny =
+            self.write("POST", "config", csrf, &serde_json::Value::Object(body))?;
+        Ok(())
+    }
+
     pub fn phone_access(&self) -> Result<PhoneAccessStatus> {
         self.get("phone-access", &[])
     }
@@ -1069,7 +1101,7 @@ impl MailApi {
         } else {
             "phone-access/disable"
         };
-        self.write("POST", route, csrf, &BTreeMap::<String, String>::new())
+        self.write("POST", route, csrf, &serde_json::json!({ "confirm": true }))
     }
 
     pub fn approve_proposal(&self, csrf: &str, id: &str, digest: &str) -> Result<()> {
@@ -1752,13 +1784,25 @@ mod tests {
             "supported": true,
             "state": "ready",
             "canManage": true,
+            "hasRoute": true,
             "url": "https://example.ts.net"
         }))
         .unwrap();
         assert!(phone.supported);
         assert_eq!(phone.state, "ready");
         assert!(phone.can_manage);
+        assert!(phone.has_route);
         assert_eq!(phone.url.as_deref(), Some("https://example.ts.net"));
+
+        let api = super::MailApi::connect(32145, "0".repeat(64)).unwrap();
+        assert_eq!(
+            api.oauth_redirect_uri("google"),
+            "http://127.0.0.1:32145/api/oauth/google/callback"
+        );
+        assert_eq!(
+            api.oauth_redirect_uri("microsoft"),
+            "http://127.0.0.1:32145/api/oauth/microsoft/callback"
+        );
 
         let privacy: super::PrivacyWords = serde_json::from_value(serde_json::json!({
             "hidden": ["Alex Rivera"],

@@ -24,7 +24,7 @@ use emc2_gpui_prototype::{
     },
     settings_sections::Section,
 };
-use gpui::{Context, Div, ElementId, KeyDownEvent, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, ElementId, FontWeight, KeyDownEvent, SharedString, div, prelude::*, px, rgb};
 
 use crate::{
     Inbox, theme,
@@ -51,10 +51,10 @@ const RULE_OTHER_TABS: [(&str, &str); 5] = [
     ("transactions", "Transactions"),
 ];
 
-const JEV_PROVIDERS: [(&str, &str); 3] = [
-    ("typesafe", "Typesafe"),
-    ("vercel", "Vercel"),
-    ("openrouter", "OpenRouter"),
+const JEV_PROVIDERS: [(&str, &str, &str); 3] = [
+    ("typesafe", "TypeSafe", "Key from console.typesafe.ai"),
+    ("vercel", "Vercel AI Gateway", "Key from Vercel AI Gateway"),
+    ("openrouter", "OpenRouter", "Key from openrouter.ai"),
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -70,6 +70,9 @@ pub(crate) enum SettingsField {
     AccountName,
     GoogleClientId,
     GoogleClientSecret,
+    MicrosoftClientId,
+    MicrosoftClientSecret,
+    MicrosoftTenantId,
     JevApiKey,
     CustomThemeName,
     CustomThemeColor(PaletteField),
@@ -96,7 +99,12 @@ impl SettingsField {
             Self::ImportThemeJson => MAX_THEME_FILE_BYTES,
             Self::TemplateBody => 50_000,
             Self::Signature(_) => 10_000,
-            Self::GoogleClientId | Self::GoogleClientSecret | Self::JevApiKey => 2_000,
+            Self::GoogleClientId
+            | Self::GoogleClientSecret
+            | Self::MicrosoftClientId
+            | Self::MicrosoftClientSecret
+            | Self::MicrosoftTenantId
+            | Self::JevApiKey => 2_000,
             Self::TemplateSubject => 998,
             Self::QuietStart | Self::QuietEnd => 5,
             Self::QuietTimeZone => 100,
@@ -187,6 +195,7 @@ pub(crate) struct SettingsState {
     pub rule_draft: RuleDraft,
     // Sender logos
     pub logo_sync: Option<LogoSyncResult>,
+    pub logos_about_open: bool,
     // AI & agents
     pub mcp: Option<McpSettings>,
     pub mcp_loading: bool,
@@ -195,16 +204,20 @@ pub(crate) struct SettingsState {
     pub new_agent_name: String,
     pub new_agent_accounts: BTreeSet<String>,
     // Google & connections
+    pub google_setup_open: bool,
+    pub microsoft_setup_open: bool,
     pub google_client_id: String,
-    pub google_client_id_seeded: bool,
     pub google_client_secret: String,
-    pub jev_provider: String,
-    pub jev_provider_seeded: bool,
+    pub microsoft_client_id: String,
+    pub microsoft_client_secret: String,
+    pub microsoft_tenant_id: String,
+    pub jev_provider: Option<String>,
     pub jev_provider_menu_open: bool,
     pub jev_api_key: String,
     // Phone access
     pub phone_access: Option<PhoneAccessStatus>,
     pub phone_loading: bool,
+    pub phone_help_open: bool,
     // Custom theme editor / import / delete dialog
     pub theme_dialog: Option<theme_editor::ThemeDialog>,
     // Notifications
@@ -235,21 +248,26 @@ impl SettingsState {
             renaming_view: None,
             rule_draft: RuleDraft::default(),
             logo_sync: None,
+            logos_about_open: false,
             mcp: None,
             mcp_loading: false,
             grants: None,
             grants_loading: false,
             new_agent_name: String::new(),
             new_agent_accounts: BTreeSet::new(),
+            google_setup_open: false,
+            microsoft_setup_open: false,
             google_client_id: String::new(),
-            google_client_id_seeded: false,
             google_client_secret: String::new(),
-            jev_provider: "typesafe".to_owned(),
-            jev_provider_seeded: false,
+            microsoft_client_id: String::new(),
+            microsoft_client_secret: String::new(),
+            microsoft_tenant_id: String::new(),
+            jev_provider: None,
             jev_provider_menu_open: false,
             jev_api_key: String::new(),
             phone_access: None,
             phone_loading: false,
+            phone_help_open: false,
             theme_dialog: None,
             notifications: notifications::NotificationSettings::default(),
             privacy_hidden_input: String::new(),
@@ -280,6 +298,78 @@ fn mask_secret(value: &str) -> String {
     } else {
         "•".repeat(count.min(24))
     }
+}
+
+pub(super) fn disclosure_header(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    open: bool,
+    trailing: Option<AnyElement>,
+) -> gpui::Stateful<Div> {
+    let palette = theme::palette();
+    keep_pointer_focus(div().id(id.into()))
+        .w_full()
+        .min_h(px(44.))
+        .px_4()
+        .py_2()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .cursor_pointer()
+        .tab_index(0)
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .focus(theme::focus_ring)
+        .hover(move |row| row.bg(rgb(palette.control_hover)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_color(rgb(palette.muted))
+                .child(theme::icon(if open { "chevron" } else { "chevron-right" }))
+                .child(
+                    div()
+                        .text_size(px(theme::LABEL_SIZE))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(palette.ink))
+                        .child(title.into()),
+                ),
+        )
+        .when_some(trailing, |row, trailing| row.child(trailing))
+}
+
+pub(super) fn help_disclosure_toggle(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    open: bool,
+) -> gpui::Stateful<Div> {
+    let palette = theme::palette();
+    keep_pointer_focus(div().id(id.into()))
+        .px_1()
+        .py_1()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .rounded(px(theme::CONTROL_RADIUS))
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .cursor_pointer()
+        .tab_index(0)
+        .focus(theme::focus_ring)
+        .text_color(rgb(palette.muted))
+        .hover(move |row| row.text_color(rgb(palette.ink)))
+        .child(theme::icon(if open { "chevron" } else { "chevron-right" }))
+        .child(
+            div()
+                .text_size(px(theme::LABEL_SIZE))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(palette.ink))
+                .child(title.into()),
+        )
 }
 
 impl Inbox {
@@ -360,21 +450,7 @@ impl Inbox {
                 self.fetch_mcp_settings(cx);
                 self.fetch_agent_grants(cx);
             }
-            Section::Connections => {
-                if let Some(snapshot) = &self.snapshot {
-                    if !self.settings_pages.google_client_id_seeded {
-                        self.settings_pages.google_client_id =
-                            snapshot.google_client_id.clone().unwrap_or_default();
-                        self.settings_pages.google_client_id_seeded = true;
-                    }
-                    if !self.settings_pages.jev_provider_seeded {
-                        if !snapshot.jev_provider.is_empty() {
-                            self.settings_pages.jev_provider = snapshot.jev_provider.clone();
-                        }
-                        self.settings_pages.jev_provider_seeded = true;
-                    }
-                }
-            }
+            Section::Connections => {}
             Section::PhoneAccess => {
                 self.fetch_phone_access(cx);
             }
@@ -505,6 +581,11 @@ impl Inbox {
             SettingsField::GoogleClientSecret => {
                 Some(&mut self.settings_pages.google_client_secret)
             }
+            SettingsField::MicrosoftClientId => Some(&mut self.settings_pages.microsoft_client_id),
+            SettingsField::MicrosoftClientSecret => {
+                Some(&mut self.settings_pages.microsoft_client_secret)
+            }
+            SettingsField::MicrosoftTenantId => Some(&mut self.settings_pages.microsoft_tenant_id),
             SettingsField::JevApiKey => Some(&mut self.settings_pages.jev_api_key),
             SettingsField::CustomThemeName => match &mut self.settings_pages.theme_dialog {
                 Some(theme_editor::ThemeDialog::Editor(editor)) => Some(&mut editor.theme.name),
