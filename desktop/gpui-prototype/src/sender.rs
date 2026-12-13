@@ -1,7 +1,12 @@
 //! Sender identity shared by the native list and its authenticated logo client.
 //! Match the service policy: consumer mail gets an initial, not a provider logo.
 pub fn logo_domain(address: &str) -> Option<String> {
-    let host = address.rsplit('@').next()?.trim().to_ascii_lowercase();
+    let trimmed = address.trim();
+    let addr = trimmed
+        .rsplit_once('<')
+        .and_then(|(_, rest)| rest.split_once('>').map(|(inner, _)| inner))
+        .unwrap_or(trimmed);
+    let host = addr.rsplit('@').next()?.trim().to_ascii_lowercase();
     let host = host
         .trim_end_matches('.')
         .strip_prefix("www.")
@@ -66,8 +71,13 @@ mod tests {
             logo_domain("Bot@WWW.GitHub.com."),
             Some("github.com".into())
         );
+        assert_eq!(
+            logo_domain("GitHub <notifications@github.com>"),
+            Some("github.com".into())
+        );
         for value in [
             "person@gmail.com",
+            "Person <person@gmail.com>",
             "person@gmx.net",
             "person@icloud.com",
             "https://github.com",

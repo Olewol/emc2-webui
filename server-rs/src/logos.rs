@@ -646,7 +646,9 @@ async fn logo(
     let Some(host) = domain(&host) else {
         return missing();
     };
-    let Ok(_slot) = logos.workers.try_acquire() else {
+    let Ok(Ok(_slot)) =
+        tokio::time::timeout(Duration::from_secs(2), logos.workers.acquire()).await
+    else {
         return missing();
     };
     let Ok(client) = client().build() else {

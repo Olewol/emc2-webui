@@ -165,32 +165,36 @@ impl Inbox {
             .px_8()
             .py_6()
             .child(
-                div()
-                    .max_w(px(theme::SETTINGS_MEASURE))
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(top_bar)
-                            .child(
-                                div()
-                                    .text_size(px(20.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(palette.ink))
-                                    .child(section.label()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(theme::LABEL_SIZE))
-                                    .text_color(rgb(palette.muted))
-                                    .child(section.description()),
-                            ),
-                    )
-                    .child(self.settings_content(section, cx)),
+                div().w_full().flex().justify_center().child(
+                    div()
+                        .w_full()
+                        .max_w(px(theme::SETTINGS_MEASURE))
+                        .flex()
+                        .flex_col()
+                        .gap_4()
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(top_bar)
+                                .child(
+                                    div()
+                                        .text_size(px(20.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(palette.ink))
+                                        .child(section.label()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(theme::LABEL_SIZE))
+                                        .text_color(rgb(palette.muted))
+                                        .child(section.description()),
+                                ),
+                        )
+                        .child(self.settings_content(section, cx)),
+                ),
             );
         div().size_full().flex().child(rail).child(body)
     }
@@ -214,6 +218,7 @@ impl Inbox {
             Section::About => self.about_section(cx),
         };
         div()
+            .w_full()
             .flex()
             .flex_col()
             .gap_3()

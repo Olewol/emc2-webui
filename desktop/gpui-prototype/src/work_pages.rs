@@ -151,10 +151,12 @@ fn section(title: impl Into<SharedString>, count: usize, rows: Vec<gpui::AnyElem
 fn empty(icon: &'static str, title: &'static str, body: &'static str) -> Div {
     let palette = theme::palette();
     div()
+        .w_full()
         .flex()
         .flex_col()
         .items_center()
-        .py_16()
+        .justify_center()
+        .py_6()
         .gap_2()
         .child(
             div()
@@ -511,13 +513,32 @@ impl Inbox {
                 .px_6()
                 .py_5()
                 .child(
-                    div()
-                        .max_w(px(theme::SETTINGS_MEASURE + 120.))
-                        .flex()
-                        .flex_col()
-                        .gap_5()
-                        .child(content),
+                    div().w_full().flex().justify_center().child(
+                        div()
+                            .w_full()
+                            .max_w(px(theme::SETTINGS_MEASURE + 120.))
+                            .flex()
+                            .flex_col()
+                            .gap_5()
+                            .child(content),
+                    ),
                 ),
+        )
+    }
+
+    /// Full-pane centered container for empty, loading, and unavailable work page states.
+    fn work_empty(id: &'static str, content: impl IntoElement) -> Div {
+        div().size_full().child(
+            div()
+                .id(id)
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .px_6()
+                .pb_10()
+                .child(content),
         )
     }
 
@@ -627,7 +648,7 @@ impl Inbox {
         if let Some(state) =
             Self::unavailable(&self.work.workspace, "today", "Today could not load.")
         {
-            return Self::work_column("today-body", state);
+            return Self::work_empty("today-body", state);
         }
         let now = now_millis();
         let tab = self.work.today_tab;
@@ -638,7 +659,7 @@ impl Inbox {
             .collect();
         workspace::sort_work(&mut items, now);
         if items.is_empty() {
-            return Self::work_column(
+            return Self::work_empty(
                 "today-body",
                 empty(
                     "today",
@@ -984,7 +1005,7 @@ impl Inbox {
         if let Some(state) =
             Self::unavailable(&self.work.workspace, "projects", "Projects could not load.")
         {
-            return Self::work_column("projects-body", state);
+            return Self::work_empty("projects-body", state);
         }
         let palette = theme::palette();
         let now = now_millis();
@@ -999,7 +1020,7 @@ impl Inbox {
             .collect();
         projects.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.name.cmp(&b.name)));
         if projects.is_empty() {
-            return Self::work_column(
+            return Self::work_empty(
                 "projects-body",
                 empty(
                     "projects",
@@ -1527,7 +1548,7 @@ impl Inbox {
             "agents",
             "Agent review could not load.",
         ) {
-            return Self::work_column("agents-body", state);
+            return Self::work_empty("agents-body", state);
         }
         let now = now_millis();
         let history = self.work.agent_history;
@@ -1537,35 +1558,37 @@ impl Inbox {
             .filter(|proposal| proposal.pending() != history)
             .collect();
         proposals.sort_by_key(|proposal| Reverse(proposal.created_at));
-        let content = if proposals.is_empty() {
-            if history {
-                empty(
-                    "agents",
-                    "No completed actions yet.",
-                    "Approved and rejected assistant actions will appear here.",
-                )
-            } else {
-                empty(
-                    "agents",
-                    "Nothing waiting for review.",
-                    "Proposed changes will appear here.",
-                )
-            }
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .when_some(self.work.proposal_error.as_ref(), |list, err| {
-                    list.child(feedback_banner(err.clone(), true))
-                })
-                .children(
-                    proposals
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, proposal)| self.proposal_card(index, proposal, now, cx)),
-                )
-        };
+        if proposals.is_empty() {
+            return Self::work_empty(
+                "agents-body",
+                if history {
+                    empty(
+                        "agents",
+                        "No completed actions yet.",
+                        "Approved and rejected assistant actions will appear here.",
+                    )
+                } else {
+                    empty(
+                        "agents",
+                        "Nothing waiting for review.",
+                        "Proposed changes will appear here.",
+                    )
+                },
+            );
+        }
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .when_some(self.work.proposal_error.as_ref(), |list, err| {
+                list.child(feedback_banner(err.clone(), true))
+            })
+            .children(
+                proposals
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, proposal)| self.proposal_card(index, proposal, now, cx)),
+            );
         Self::work_column("agents-body", content)
     }
 
@@ -1634,7 +1657,7 @@ impl Inbox {
 
     fn contacts_body(&self, _: &mut Context<Self>) -> Div {
         if self.snapshot.is_some() && self.rail_accounts().is_empty() {
-            return Self::work_column(
+            return Self::work_empty(
                 "contacts-body",
                 empty(
                     "contacts",
@@ -1646,7 +1669,7 @@ impl Inbox {
         if let Some(state) =
             Self::unavailable(&self.work.contacts, "contacts", "Contacts could not load.")
         {
-            return Self::work_column("contacts-body", state);
+            return Self::work_empty("contacts-body", state);
         }
         let contacts = self.work.contacts.data.as_ref().expect("checked above");
         let account = |id: &str| {
@@ -1707,19 +1730,24 @@ impl Inbox {
                 })
                 .collect()
         };
-        let content = match (rows.is_empty(), self.work.recent_contacts) {
-            (true, false) => empty(
-                "contacts",
-                "No saved contacts.",
-                "Save people you write to often so their names and addresses are easy to reuse.",
+        match (rows.is_empty(), self.work.recent_contacts) {
+            (true, false) => Self::work_empty(
+                "contacts-body",
+                empty(
+                    "contacts",
+                    "No saved contacts.",
+                    "Save people you write to often so their names and addresses are easy to reuse.",
+                ),
             ),
-            (true, true) => empty(
-                "contacts",
-                "No recent recipients.",
-                "People you write to will appear here for quick access.",
+            (true, true) => Self::work_empty(
+                "contacts-body",
+                empty(
+                    "contacts",
+                    "No recent recipients.",
+                    "People you write to will appear here for quick access.",
+                ),
             ),
-            (false, _) => card(rows),
-        };
-        Self::work_column("contacts-body", content)
+            (false, _) => Self::work_column("contacts-body", card(rows)),
+        }
     }
 }

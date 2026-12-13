@@ -20,12 +20,18 @@ pub fn decode_image(mime: &str, bytes: &[u8]) -> Option<Arc<RenderImage>> {
         "image/x-icon" | "image/vnd.microsoft.icon" => ImageFormat::Ico,
         _ => return None,
     };
-    let reader = || ImageReader::with_format(Cursor::new(bytes), format);
-    let (width, height) = reader().into_dimensions().ok()?;
+    let make_reader = || {
+        ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .ok()
+            .filter(|guessed| guessed.format().is_some())
+            .unwrap_or_else(|| ImageReader::with_format(Cursor::new(bytes), format))
+    };
+    let (width, height) = make_reader().into_dimensions().ok()?;
     if width.min(height) <= 2 || u64::from(width) * u64::from(height) > 2_000_000 {
         return None;
     }
-    let mut decoder = reader();
+    let mut decoder = make_reader();
     let mut limits = Limits::default();
     limits.max_image_width = Some(width);
     limits.max_image_height = Some(height);

@@ -329,16 +329,12 @@ impl Inbox {
             .flex()
             .items_center()
             .gap_2()
-            .when(self.preview, |bar| {
+            .when(self.preview && !self.sidebar.open, |bar| {
                 bar.child(
                     icon_control(
                         "sidebar-toggle",
                         "sidebar",
-                        if self.sidebar.open {
-                            "Hide sidebar ([)"
-                        } else {
-                            "Show sidebar ([)"
-                        },
+                        "Show sidebar ([)",
                         &self.rail_focus[1],
                     )
                     .on_click(cx.listener(|inbox, _, _, cx| inbox.toggle_sidebar(cx))),

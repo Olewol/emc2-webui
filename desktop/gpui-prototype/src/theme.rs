@@ -653,18 +653,18 @@ pub fn row_inset() -> f32 {
 }
 
 /// Native macOS builds use SF Pro (`.SystemUIFont` -> `.AppleSystemUIFont`);
-/// Windows and Linux embed the variable Inter typeface.
+/// Windows and Linux embed the variable Geist typeface alongside Geist Mono.
 #[cfg(target_os = "macos")]
 pub const UI_FONT: &str = ".SystemUIFont";
 #[cfg(not(target_os = "macos"))]
-pub const UI_FONT: &str = "Inter";
+pub const UI_FONT: &str = "Geist";
 pub const META_FONT: &str = "Geist Mono";
 
 pub fn load_fonts(cx: &gpui::App) -> gpui::Result<()> {
     let mut fonts: Vec<Cow<'static, [u8]>> =
         vec![Cow::Borrowed(include_bytes!("../fonts/GeistMono.ttf"))];
     #[cfg(not(target_os = "macos"))]
-    fonts.push(Cow::Borrowed(include_bytes!("../fonts/Inter.ttf")));
+    fonts.push(Cow::Borrowed(include_bytes!("../fonts/Geist.ttf")));
     cx.text_system().add_fonts(fonts)
 }
 
@@ -937,7 +937,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         assert_eq!(UI_FONT, ".SystemUIFont");
         #[cfg(not(target_os = "macos"))]
-        assert_eq!(UI_FONT, "Inter");
+        assert_eq!(UI_FONT, "Geist");
 
         let spec: serde_json::Value =
             serde_json::from_str(include_str!("../../../.impeccable/design.json")).unwrap();
@@ -954,7 +954,7 @@ mod tests {
         assert_eq!(radii["dialog"].as_f64(), Some(DIALOG_RADIUS as f64));
         assert_eq!(radii["tooltip"].as_f64(), Some(TOOLTIP_RADIUS as f64));
 
-        assert_eq!(spec["typography"]["uiWindowsLinux"].as_str(), Some("Inter"));
+        assert_eq!(spec["typography"]["uiWindowsLinux"].as_str(), Some("Geist"));
         assert_eq!(spec["typography"]["mono"].as_str(), Some(META_FONT));
 
         let hex = |c: u32| format!("#{c:06x}");
@@ -987,7 +987,7 @@ mod tests {
             "#111215",
             "#2459ba",
             "#7aa2ff",
-            "Inter",
+            "Geist",
             "Geist Mono",
             ".SystemUIFont",
         ] {

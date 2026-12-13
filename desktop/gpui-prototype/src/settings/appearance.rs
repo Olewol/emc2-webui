@@ -438,6 +438,7 @@ impl Inbox {
                 "Window opacity",
                 Some("Adjust how opaque the translucent window frame appears.".into()),
                 div()
+                    .flex_none()
                     .flex()
                     .items_center()
                     .gap_2()
@@ -446,7 +447,7 @@ impl Inbox {
                             "appearance-opacity-dec",
                             "-",
                             ActionKind::Secondary,
-                            opacity == 0,
+                            opacity > 0,
                         )
                         .on_click(cx.listener(move |inbox, _, _, cx| {
                             inbox.set_window_opacity(dec, cx);
@@ -458,7 +459,7 @@ impl Inbox {
                             "appearance-opacity-inc",
                             "+",
                             ActionKind::Secondary,
-                            opacity >= 100,
+                            opacity < 100,
                         )
                         .on_click(cx.listener(move |inbox, _, _, cx| {
                             inbox.set_window_opacity(inc, cx);
@@ -594,6 +595,7 @@ impl Inbox {
         }
 
         div()
+            .w_full()
             .flex()
             .flex_col()
             .gap_3()

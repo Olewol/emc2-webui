@@ -130,7 +130,14 @@ pub fn avatar(
         .items_center()
         .justify_center()
         .rounded_full()
-        .bg(rgb(palette.soft))
+        .bg(rgb(if logo.is_some() {
+            0xffffff
+        } else {
+            palette.soft
+        }))
+        .when(logo.is_some(), |avatar| {
+            avatar.border_1().border_color(rgb(palette.rule))
+        })
         .text_size(px(12.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .text_color(rgb(if hidden {
@@ -139,7 +146,16 @@ pub fn avatar(
             palette.category_ink[sender::tone(address)]
         }))
         .when_some(logo.clone(), |avatar, logo| {
-            avatar.child(img(logo).size(px(20.)).object_fit(ObjectFit::Contain))
+            avatar.child(
+                div()
+                    .size(px(18.))
+                    .rounded_full()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(img(logo).size(px(18.)).object_fit(ObjectFit::Contain)),
+            )
         })
         .when(logo.is_none(), |avatar| {
             avatar.child(if hidden {
@@ -168,6 +184,10 @@ pub fn avatar(
 }
 
 pub fn provider(account: &Account, hidden: bool) -> Div {
+    provider_sized(account, hidden, 16.)
+}
+
+pub fn provider_sized(account: &Account, hidden: bool, icon_size: f32) -> Div {
     // Provider is account metadata, not guessed from a company sender domain.
     let provider = if hidden {
         ""
@@ -178,22 +198,54 @@ pub fn provider(account: &Account, hidden: bool) -> Div {
     static ICLOUD: OnceLock<Arc<Image>> = OnceLock::new();
     static OUTLOOK: OnceLock<Arc<Image>> = OnceLock::new();
     let mark = match provider {
-        "gmail" | "gmail-imap" => Some(GMAIL.get_or_init(|| svg_image("<path fill='#4285f4' d='M2 5h4v14H2z'/><path fill='#34a853' d='M18 5h4v14h-4z'/><path fill='#ea4335' d='M2 5l10 8L22 5l-3-2-7 6-7-6z'/><path fill='#fbbc04' d='M18 6l4-1v7l-4 3z'/>")).clone()),
-        "icloud" => Some(ICLOUD.get_or_init(|| svg_image("<path fill='#369cf4' d='M6 19a5 5 0 1 1 0-10 7 7 0 0 1 13-1 5.5 5.5 0 0 1-1 11z'/>")).clone()),
-        "microsoft" => Some(OUTLOOK.get_or_init(|| svg_image("<rect x='9' y='3' width='13' height='17' rx='2' fill='#36a5ed'/><path fill='#0875c5' d='M9 10l7 5 6-5v10H9z'/><rect x='1' y='5' width='13' height='15' rx='1' fill='#0068b8'/><ellipse cx='7.5' cy='12.5' rx='3' ry='4' fill='white'/><ellipse cx='7.5' cy='12.5' rx='1.5' ry='2.5' fill='#0068b8'/>")).clone()),
+        "gmail" | "gmail-imap" => Some(
+            GMAIL
+                .get_or_init(|| {
+                    svg_image(
+                        "<path fill='#4285F4' d='M2 18.5C2 19.33 2.67 20 3.5 20H6V11.2L2 8.2V18.5Z'/>\
+                         <path fill='#34A853' d='M18 20H20.5C21.33 20 22 19.33 22 18.5V8.2L18 11.2V20Z'/>\
+                         <path fill='#FBBC04' d='M18 4.7V11.2L22 8.2V6.2C22 4.35 19.89 3.29 18.4 4.4L18 4.7Z'/>\
+                         <path fill='#EA4335' d='M6 11.2V4.7L12 9.2L18 4.7V11.2L12 15.7L6 11.2Z'/>\
+                         <path fill='#C5221F' d='M2 6.2V8.2L6 11.2V4.7L5.6 4.4C4.11 3.29 2 4.35 2 6.2Z'/>",
+                    )
+                })
+                .clone(),
+        ),
+        "icloud" => Some(
+            ICLOUD
+                .get_or_init(|| {
+                    svg_image(
+                        "<path fill='#369CF4' d='M6.5 19H18C20.21 19 22 17.21 22 15C22 12.96 20.47 11.28 18.49 11.03C17.85 7.6 14.84 5 11.22 5C7.17 5 3.89 8.28 3.89 12.33C3.89 12.56 3.9 12.78 3.93 13C2.8 13.56 2 14.72 2 16.06C2 17.68 3.32 19 4.94 19H6.5Z'/>",
+                    )
+                })
+                .clone(),
+        ),
+        "microsoft" => Some(
+            OUTLOOK
+                .get_or_init(|| {
+                    svg_image(
+                        "<rect x='8' y='4' width='14' height='16' rx='2' fill='#28A8EA'/>\
+                         <path fill='#0078D4' d='M8 9.5L15 14L22 9.5V18C22 19.1 21.1 20 20 20H10C8.9 20 8 19.1 8 18V9.5Z'/>\
+                         <rect x='2' y='6' width='12' height='12' rx='2' fill='#0364B8'/>\
+                         <circle cx='8' cy='12' r='3.2' fill='none' stroke='#FFFFFF' stroke-width='1.8'/>",
+                    )
+                })
+                .clone(),
+        ),
         _ => None,
     };
+    let cell_size = icon_size + 2.;
     div()
-        .size(px(18.))
+        .size(px(cell_size))
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
         .when_some(mark.clone(), |cell, mark| {
-            cell.child(img(mark).size(px(16.)).object_fit(ObjectFit::Contain))
+            cell.child(img(mark).size(px(icon_size)).object_fit(ObjectFit::Contain))
         })
         .when(mark.is_none(), |cell| {
-            cell.child(theme::icon("read").size(px(15.)))
+            cell.child(theme::icon("read").size(px((icon_size - 1.).max(12.))))
         })
 }
 

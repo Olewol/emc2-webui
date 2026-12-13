@@ -461,18 +461,10 @@ impl Inbox {
                                             );
                                         }))
                                 })
-                                .child(
-                                    div()
-                                        .size(px(16.))
-                                        .flex_none()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(sender_visual::provider(
-                                            account,
-                                            self.settings.privacy,
-                                        )),
-                                )
+                                .child(sender_visual::provider(
+                                    account,
+                                    self.settings.privacy,
+                                ))
                                 .child(
                                     div()
                                         .flex_1()
@@ -530,11 +522,7 @@ impl Inbox {
                     .px_3()
                     .flex()
                     .items_center()
-                    .when(cfg!(windows), |brand| {
-                        brand
-                            .occlude()
-                            .window_control_area(gpui::WindowControlArea::Drag)
-                    })
+                    .gap_1p5()
                     .when(
                         cfg!(windows) && !self.sidebar.appearance.window_controls_right,
                         |brand| {
@@ -545,7 +533,31 @@ impl Inbox {
                             brand.pl(px(inset))
                         },
                     )
-                    .child(div().px_2().flex().items_center().child(theme::brand())),
+                    .when(self.preview, |header| {
+                        header.child(
+                            icon_control(
+                                "sidebar-toggle",
+                                "sidebar",
+                                "Hide sidebar ([)",
+                                &self.rail_focus[1],
+                            )
+                            .on_click(cx.listener(|inbox, _, _, cx| inbox.toggle_sidebar(cx))),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .px_1()
+                            .flex()
+                            .items_center()
+                            .when(cfg!(windows), |brand| {
+                                brand
+                                    .occlude()
+                                    .window_control_area(gpui::WindowControlArea::Drag)
+                            })
+                            .child(theme::brand()),
+                    ),
             )
             .child(nav)
             .when_some(self.status.as_ref(), |rail, status| {
@@ -616,12 +628,24 @@ impl Inbox {
                                         .border_color(rgb(theme::palette().rule))
                                         .bg(rgb(theme::palette().raised))
                                         .child(match selected {
-                                            Some((index, _)) => div()
-                                                .size(px(10.))
-                                                .rounded_full()
-                                                .bg(rgb(theme::palette().category_ink[index % 6]))
+                                            Some((_, account)) => sender_visual::provider_sized(
+                                                account,
+                                                self.settings.privacy,
+                                                18.,
+                                            )
+                                            .into_any_element(),
+                                            None if accounts.len() == 1 => {
+                                                sender_visual::provider_sized(
+                                                    accounts[0],
+                                                    self.settings.privacy,
+                                                    18.,
+                                                )
+                                                .into_any_element()
+                                            }
+                                            None => theme::icon("accounts")
+                                                .size(px(16.))
+                                                .text_color(rgb(theme::palette().muted))
                                                 .into_any_element(),
-                                            None => theme::icon("accounts").into_any_element(),
                                         }),
                                 )
                                 .child(

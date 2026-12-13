@@ -39,6 +39,7 @@ impl Inbox {
                             }
                         ));
                         inbox.settings_pages.logo_sync = Some(summary);
+                        inbox.logo_requested.clear();
                     }
                     Err(err) => inbox.settings_pages.error = Some(err.to_string()),
                 }

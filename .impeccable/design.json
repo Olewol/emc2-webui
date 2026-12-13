@@ -34,7 +34,7 @@
     }
   },
   "typography": {
-    "uiWindowsLinux": "Inter",
+    "uiWindowsLinux": "Geist",
     "uiMacOS": ".SystemUIFont (SF Pro)",
     "mono": "Geist Mono",
     "body": "13px",

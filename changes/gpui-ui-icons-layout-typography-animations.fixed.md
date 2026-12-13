@@ -1,0 +1,1 @@
+Fixed GPUI sender/company logos, connected-account and provider icons, centered Settings and empty-state layouts, stabilized Appearance card widths, switched Windows/Linux UI typography to Geist, added smooth switch/button/dropdown animations, and moved the sidebar toggle beside the Emc² logo.

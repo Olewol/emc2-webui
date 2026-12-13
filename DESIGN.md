@@ -46,7 +46,7 @@ colors:
     warning: "#e8b974"
 typography:
   ui:
-    windowsAndLinux: "Inter"
+    windowsAndLinux: "Geist"
     macOS: ".SystemUIFont (SF Pro)"
     meta: "Geist Mono"
     bodySize: "13px"
@@ -90,8 +90,8 @@ not apply to new desktop UI work.
   (`max(0, 12px - 8px)`). Every other radius derives from this same crisp scale:
   controls `6px`, segmented inner pills `4px`, cards and primary actions `8px`,
   dialogs and composer `10px`, tooltips `6px`.
-- **Platform-appropriate typography.** Windows and Linux embed variable **Inter**
-  (`desktop/gpui-prototype/fonts/Inter.ttf`). macOS uses Apple's native
+- **Platform-appropriate typography.** Windows and Linux embed variable **Geist**
+  (`desktop/gpui-prototype/fonts/Geist.ttf`). macOS uses Apple's native
   **SF Pro** via GPUI's `.SystemUIFont` (`.AppleSystemUIFont`). All platforms
   embed **Geist Mono** for counts, timestamps, keyboard shortcuts, and code.
 - **Quiet controls and focus.** Buttons, icon controls, dropdowns, and shortcut
