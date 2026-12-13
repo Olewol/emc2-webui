@@ -631,9 +631,13 @@ pub(crate) fn card(rows: Vec<AnyElement>) -> Div {
         .border_color(rgb(palette.rule))
         .bg(rgb(palette.raised))
         .overflow_hidden()
+        // Flex column wrappers avoid Taffy 0.9 block `ComputeSize` probes
+        // calling `perform_child_layout` and clobbering flex row widths.
         .children(rows.into_iter().enumerate().map(|(index, row)| {
             div()
                 .w_full()
+                .flex()
+                .flex_col()
                 .when(index > 0, |row| {
                     row.border_t_1().border_color(rgb(palette.rule))
                 })
@@ -705,6 +709,8 @@ pub(crate) fn animated_reveal(
 ) -> AnyElement {
     div()
         .w_full()
+        .flex()
+        .flex_col()
         .child(child)
         .with_animation(
             id,
@@ -1053,6 +1059,8 @@ pub(crate) fn disclosure_body(
         id,
         div()
             .w_full()
+            .flex()
+            .flex_col()
             .px_4()
             .py_3()
             .border_t_1()

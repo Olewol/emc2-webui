@@ -164,8 +164,10 @@ impl Inbox {
             .overflow_y_scroll()
             .px_8()
             .py_6()
+            .flex()
+            .flex_col()
             .child(
-                div().w_full().flex().justify_center().child(
+                div().w_full().flex_none().flex().justify_center().child(
                     div()
                         .w_full()
                         .max_w(px(theme::SETTINGS_MEASURE))
