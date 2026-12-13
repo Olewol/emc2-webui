@@ -123,8 +123,16 @@ export function packageGpuiWindows({
     ...(cross ? ["--target", target] : []), "--target-dir", targetDir, "-j", "4",
   ], { cwd: repoRoot, stdio: "inherit" });
 
+  const serverManifestPath = path.join(repoRoot, "server-rs", "Cargo.toml");
+  const serverTargetDir = path.join(repoRoot, "server-rs", "target");
+  execFileSync("cargo", [
+    "build", "--manifest-path", serverManifestPath, "--locked", "--release",
+    ...(cross ? ["--target", target] : []), "--target-dir", serverTargetDir, "-j", "4",
+  ], { cwd: repoRoot, stdio: "inherit" });
+
   const releaseBinDir = path.join(targetDir, ...(cross ? [target] : []), "release");
-  const serviceBinary = path.join(repoRoot, ".desktop", "emc2-mail-service.exe");
+  const serverReleaseBinDir = path.join(serverTargetDir, ...(cross ? [target] : []), "release");
+  const serviceBinary = path.join(serverReleaseBinDir, "emc2-mail-service.exe");
   const iconPath = path.join(repoRoot, "build", "icon.ico");
   const installerScript = path.join(repoRoot, "desktop", "gpui-prototype", "installer.nsi");
   mkdirSync(outDir, { recursive: true });
