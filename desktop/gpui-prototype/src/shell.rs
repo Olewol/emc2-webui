@@ -10,10 +10,7 @@ use gpui::{
 
 use crate::{
     Inbox, theme,
-    ui::{
-        ActionKind, ControlTooltip, action_button as account_action, control_base,
-        focused_control, keep_pointer_focus,
-    },
+    ui::{ControlTooltip, control_base, focused_control, keep_pointer_focus},
 };
 
 // Both sides grow together, so search stays centred on the window. Only the
@@ -216,8 +213,12 @@ impl Inbox {
             )
     }
 
-
-    fn account_field(&self, i: usize, label: &'static str, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn account_field(
+        &self,
+        i: usize,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let form = self.setup.as_ref().unwrap();
         let value = if i == 1 {
             "•".repeat(form.fields[i].chars().count())
@@ -263,153 +264,8 @@ impl Inbox {
             )
     }
 
-    pub(crate) fn account_form(&self, cx: &mut Context<Self>) -> Div {
-        let google = self
-            .snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.google_configured);
-        let pending = self.setup_pending;
-        let server_row =
-            |inbox: &Self, server: usize, port: usize, label, cx: &mut Context<Self>| {
-                div()
-                    .flex()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(inbox.account_field(server, label, cx)),
-                    )
-                    .child(
-                        div()
-                            .w(px(theme::PORT_FIELD_WIDTH))
-                            .flex_none()
-                            .child(inbox.account_field(port, "Port", cx)),
-                    )
-            };
-        div().flex_1().min_w_0().child(
-            div()
-                .id("account-setup")
-                .size_full()
-                .overflow_y_scroll()
-                .flex()
-                .justify_center()
-                .px_6()
-                .py_8()
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(px(theme::ACCOUNT_FORM_WIDTH))
-                        .flex()
-                        .flex_col()
-                        .gap_4()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_1()
-                                .child(
-                                    div()
-                                        .text_size(px(theme::FORM_TITLE_SIZE))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child("Add account"),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(theme::LABEL_SIZE))
-                                        .text_color(rgb(theme::palette().muted))
-                                        .child(
-                                            "Sign in with Google, or connect any IMAP mailbox \
-                                             with an app password.",
-                                        ),
-                                ),
-                        )
-                        .child(
-                            account_action(
-                                "google-connect",
-                                "Continue with Google",
-                                &self.account_buttons[3],
-                                ActionKind::Secondary,
-                                google && !pending,
-                            )
-                            .w_full()
-                            .justify_center()
-                            .on_click(cx.listener(
-                                |inbox, _, window, cx| inbox.submit_setup(true, window, cx),
-                            )),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_3()
-                                .text_size(px(theme::PREVIEW_SIZE))
-                                .text_color(rgb(theme::palette().muted))
-                                .child(div().flex_1().h(px(1.)).bg(rgb(theme::palette().rule)))
-                                .child("or connect with IMAP")
-                                .child(div().flex_1().h(px(1.)).bg(rgb(theme::palette().rule))),
-                        )
-                        .child(self.account_field(0, "Email", cx))
-                        .child(self.account_field(1, "App password", cx))
-                        .child(self.account_field(2, "Username (optional)", cx))
-                        .child(server_row(self, 3, 4, "IMAP server", cx))
-                        .child(server_row(self, 5, 6, "SMTP server", cx))
-                        .when_some(self.status.as_ref(), |form, status| {
-                            form.child(
-                                div()
-                                    .text_size(px(theme::LABEL_SIZE))
-                                    .text_color(rgb(theme::palette().muted))
-                                    .child(status.clone()),
-                            )
-                        })
-                        .child(
-                            div()
-                                .pt_2()
-                                .flex()
-                                .justify_end()
-                                .gap_2()
-                                .child(
-                                    account_action(
-                                        "account-close",
-                                        "Cancel",
-                                        &self.account_buttons[4],
-                                        ActionKind::Ghost,
-                                        true,
-                                    )
-                                    .on_click(cx.listener(
-                                        |inbox, _, window, cx| {
-                                            inbox.setup = None;
-                                            inbox.focus.focus(window);
-                                            cx.notify();
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    account_action(
-                                        "imap-connect",
-                                        if pending {
-                                            "Connecting…"
-                                        } else {
-                                            "Connect IMAP"
-                                        },
-                                        &self.account_buttons[2],
-                                        ActionKind::Primary,
-                                        !pending,
-                                    )
-                                    .on_click(cx.listener(
-                                        |inbox, _, window, cx| {
-                                            inbox.submit_setup(false, window, cx)
-                                        },
-                                    )),
-                                ),
-                        ),
-                ),
-        )
-    }
-
-
     pub(crate) fn has_detail_pane(&self) -> bool {
-        self.open.is_some() || self.setup.is_some()
+        self.open.is_some()
     }
 
     pub(crate) fn working_width(&self, window: &Window) -> Pixels {

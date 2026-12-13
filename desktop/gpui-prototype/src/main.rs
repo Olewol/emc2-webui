@@ -41,7 +41,7 @@ use std::{
 };
 
 use emc2_gpui_prototype::{
-    account::imap_setup,
+    account::{imap_provider, imap_setup},
     mail::{Account, MailAction, MailApi, MailView, Snapshot, Summary, Undo},
     mail_date,
     reader_model::{Reader, ReaderSettings},
@@ -157,6 +157,7 @@ enum ListRow {
 }
 
 struct AccountForm {
+    provider: &'static str,
     fields: [String; 7],
     last_field: usize,
 }
@@ -239,8 +240,9 @@ fn now_millis() -> u64 {
 }
 
 impl AccountForm {
-    fn new() -> Self {
+    fn new(provider: &'static str) -> Self {
         Self {
+            provider,
             fields: ["", "", "", "", "993", "", "465"].map(str::to_owned),
             last_field: 0,
         }
@@ -667,21 +669,46 @@ impl Inbox {
 
     fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings_page.take().is_none() {
-            self.settings_page = Some(Section::Accounts);
             self.work_page = None;
             self.confirm_trash = None;
+            self.select_settings_section(Section::Accounts, cx);
         }
         self.focus.focus(window);
         cx.notify();
     }
 
+    /// Opens Settings > Accounts, where the provider list starts account setup.
     fn show_account_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.setup_pending && self.composer.is_none() {
-            self.settings_page = None;
+        if self.composer.is_none() {
             self.work_page = None;
-            self.setup = Some(AccountForm::new());
+            self.confirm_trash = None;
             self.status = None;
+            self.select_settings_section(Section::Accounts, cx);
+            self.focus.focus(window);
+        }
+        cx.notify();
+    }
+
+    fn choose_account_provider(
+        &mut self,
+        provider: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.setup_pending && self.composer.is_none() && imap_provider(provider).is_some() {
+            self.setup = Some(AccountForm::new(provider));
+            self.status = None;
+            self.settings_pages.clear_feedback();
             self.account_fields[0].focus(window);
+        }
+        cx.notify();
+    }
+
+    fn close_account_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.setup_pending {
+            self.setup = None;
+            self.status = None;
+            self.focus.focus(window);
         }
         cx.notify();
     }
@@ -929,7 +956,10 @@ impl Inbox {
             this.update(cx, |inbox, cx| {
                 inbox.refresh_busy = false;
                 match result {
-                    Ok(snapshot) => inbox.apply_snapshot(snapshot, cx),
+                    Ok(snapshot) => {
+                        inbox.apply_snapshot(snapshot, cx);
+                        inbox.refresh_running_history(cx);
+                    }
                     Err(_) => inbox.status = Some("Inbox refresh failed. Retrying…".into()),
                 }
                 cx.notify();
@@ -971,14 +1001,66 @@ impl Inbox {
         cx.notify();
     }
 
-    fn submit_setup(&mut self, google: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Typing into the inline account form, wherever Settings shows it.
+    fn setup_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.setup.is_none() {
+            return false;
+        }
+        let key = &event.keystroke;
+        if key.key == "escape" {
+            self.close_account_form(window, cx);
+        } else if !self.setup_pending
+            && let Some(index) = self
+                .account_fields
+                .iter()
+                .position(|field| field.is_focused(window))
+        {
+            self.setup.as_mut().unwrap().last_field = index;
+            if key.key == "enter" && !key.modifiers.modified() {
+                self.submit_setup(window, cx);
+                cx.stop_propagation();
+                return true;
+            }
+            let form = self.setup.as_mut().unwrap();
+            let value = &mut form.fields[index];
+            if key.key == "backspace" {
+                value.pop();
+            } else if key.modifiers.secondary() && key.key == "a" {
+                value.clear();
+            } else {
+                let text = if key.modifiers.secondary() && key.key == "v" {
+                    cx.read_from_clipboard().and_then(|item| item.text())
+                } else {
+                    key.key_char.clone()
+                };
+                if let Some(text) = text {
+                    value.extend(
+                        text.chars()
+                            .filter(|c| !c.is_control())
+                            .take(1000usize.saturating_sub(value.chars().count())),
+                    );
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+        true
+    }
+
+    fn submit_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(snapshot), Some(form)) = (&self.snapshot, &self.setup) else {
             return;
         };
-        if self.setup_pending || (google && !snapshot.google_configured) {
+        if self.setup_pending {
             return;
         }
-        if !google && let Err(error) = imap_setup(&form.fields) {
+        let provider = form.provider;
+        if let Err(error) = imap_setup(provider, &form.fields) {
             self.account_fields[form.last_field].focus(window);
             self.status = Some(error.into());
             cx.notify();
@@ -986,42 +1068,38 @@ impl Inbox {
         }
         self.setup_pending = true;
         self.status = None;
-        let fields = (!google).then(|| form.fields.clone());
+        let fields = form.fields.clone();
         let api = self.api.clone();
         let csrf = snapshot.csrf.clone();
-        let work = cx.background_executor().spawn(async move {
-            match fields {
-                Some(fields) => api.add_imap(&csrf, &imap_setup(&fields)?).map(|()| None),
-                None => api.oauth_launch(&csrf).map(Some),
-            }
-        });
+        let work = cx
+            .background_executor()
+            .spawn(async move { api.add_imap(&csrf, &imap_setup(provider, &fields)?) });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
             this.update_in(cx, |inbox, window, cx| {
                 inbox.setup_pending = false;
-                inbox.status = Some(match result {
-                    Ok(url) => {
+                match result {
+                    Ok(()) => {
                         if inbox.setup.take().is_some() {
                             inbox.focus.focus(window);
                         }
-                        if let Some(url) = url {
-                            cx.open_url(&url);
-                            "Finish signing in to Google in your browser.".into()
-                        } else {
-                            inbox.refresh(cx);
-                            "Account connected. Sync will start automatically.".into()
-                        }
+                        inbox.refresh(cx);
+                        inbox.status = None;
+                        inbox.settings_pages.status =
+                            Some("Account connected. Sync will start automatically.".to_owned());
                     }
                     Err(_) => {
-                        if !google
-                            && inbox.account_buttons[2].is_focused(window)
+                        if inbox.account_buttons[2].is_focused(window)
                             && let Some(form) = &inbox.setup
                         {
                             inbox.account_fields[form.last_field].focus(window);
                         }
-                        "Account connection could not be confirmed. Check the settings and try again.".into()
+                        inbox.status = Some(
+                            "Account connection could not be confirmed. Check the settings and try again."
+                                .into(),
+                        );
                     }
-                });
+                }
                 cx.notify();
             }).ok();
         }).detach();
@@ -1217,6 +1295,17 @@ impl Inbox {
             return;
         }
         if !self.mail_page() && self.composer.is_none() && !self.commands.visible() {
+            if self.setup.is_some()
+                && (event.keystroke.key == "escape"
+                    || self
+                        .account_fields
+                        .iter()
+                        .any(|field| field.is_focused(window)))
+                && event.keystroke.key != "tab"
+                && self.setup_key(event, window, cx)
+            {
+                return;
+            }
             if self.settings_key(event, cx) {
                 return;
             }
@@ -1261,48 +1350,6 @@ impl Inbox {
         }
         if self.composer.is_some() {
             return self.compose_shortcut(event, window, cx);
-        }
-        if self.setup.is_some() {
-            let key = &event.keystroke;
-            if key.key == "escape" {
-                self.setup = None;
-                self.focus.focus(window);
-            } else if !self.setup_pending
-                && let Some(index) = self
-                    .account_fields
-                    .iter()
-                    .position(|field| field.is_focused(window))
-            {
-                self.setup.as_mut().unwrap().last_field = index;
-                if key.key == "enter" && !key.modifiers.modified() {
-                    self.submit_setup(false, window, cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                let form = self.setup.as_mut().unwrap();
-                let value = &mut form.fields[index];
-                if key.key == "backspace" {
-                    value.pop();
-                } else if key.modifiers.secondary() && key.key == "a" {
-                    value.clear();
-                } else {
-                    let text = if key.modifiers.secondary() && key.key == "v" {
-                        cx.read_from_clipboard().and_then(|item| item.text())
-                    } else {
-                        key.key_char.clone()
-                    };
-                    if let Some(text) = text {
-                        value.extend(
-                            text.chars()
-                                .filter(|c| !c.is_control())
-                                .take(1000usize.saturating_sub(value.chars().count())),
-                        );
-                    }
-                }
-            }
-            cx.stop_propagation();
-            cx.notify();
-            return;
         }
         if event.keystroke.modifiers.modified() {
             return;
@@ -1407,6 +1454,12 @@ impl Inbox {
 impl Render for Inbox {
     /// Lays out the source rail, virtual inbox, and resizable reading pane.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.setup.is_some()
+            && !self.setup_pending
+            && self.settings_page != Some(Section::Accounts)
+        {
+            self.setup = None;
+        }
         let split = self.has_detail_pane();
         let list_focused = self.focus.is_focused(window);
         let list_width = self.split_list_width(window);
@@ -1502,9 +1555,7 @@ impl Render for Inbox {
                     inbox.drag_start = Some((event.position.x, inbox.split_list_width(window)));
                 }),
             );
-        let detail = if self.setup.is_some() {
-            self.account_form(cx)
-        } else if split {
+        let detail = if split {
             let mut reader = div().flex_1().min_w_0().flex().flex_col();
             if self.preview {
                 if self.open != Some(self.selected) {

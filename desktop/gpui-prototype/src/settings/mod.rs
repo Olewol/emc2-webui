@@ -1,5 +1,6 @@
 //! Native GPUI Settings editors backed by the Rust mail service.
 
+mod accounts;
 mod agents;
 mod appearance;
 mod compose;
@@ -12,8 +13,12 @@ mod sorting;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) use accounts::AccountRename;
+
 use emc2_gpui_prototype::{
-    mail::{AgentGrant, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView},
+    mail::{
+        AgentGrant, HistoryProgress, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView,
+    },
     settings_sections::Section,
 };
 use gpui::{Context, Div, ElementId, KeyDownEvent, div, prelude::*, px, rgb};
@@ -59,6 +64,7 @@ pub(crate) enum SettingsField {
     RuleSender,
     RuleInstruction,
     AgentName,
+    AccountName,
     GoogleClientId,
     GoogleClientSecret,
     JevApiKey,
@@ -77,7 +83,7 @@ impl SettingsField {
             Self::TemplateSubject => 998,
             Self::RuleInstruction => 500,
             Self::RuleSender => 320,
-            Self::TemplateName | Self::SavedViewRename | Self::AgentName => 80,
+            Self::TemplateName | Self::SavedViewRename | Self::AgentName | Self::AccountName => 80,
         }
     }
 }
@@ -138,6 +144,12 @@ pub(crate) struct SettingsState {
     // Settings navigation history
     pub history: Vec<Section>,
     pub history_index: usize,
+    // Accounts
+    pub renaming_account: Option<AccountRename>,
+    pub confirm_disconnect: Option<String>,
+    pub history_imports: BTreeMap<String, Vec<HistoryProgress>>,
+    pub history_loading: BTreeSet<String>,
+    pub history_pending: BTreeSet<(String, String)>,
     // Templates & signatures
     pub signature_drafts: BTreeMap<String, String>,
     pub editing_template: Option<TemplateDraft>,
@@ -178,6 +190,11 @@ impl SettingsState {
             error: None,
             history: vec![Section::Accounts],
             history_index: 0,
+            renaming_account: None,
+            confirm_disconnect: None,
+            history_imports: BTreeMap::new(),
+            history_loading: BTreeSet::new(),
+            history_pending: BTreeSet::new(),
             signature_drafts: BTreeMap::new(),
             editing_template: None,
             saved_views: None,
@@ -271,6 +288,9 @@ impl Inbox {
             return;
         }
         match section {
+            Section::Accounts => {
+                self.fetch_history_imports(cx);
+            }
             Section::Templates => {
                 if let Some(snapshot) = &self.snapshot {
                     for account in &snapshot.accounts {
@@ -407,6 +427,11 @@ impl Inbox {
                 .map(|v| &mut v.name),
             SettingsField::RuleSender => Some(&mut self.settings_pages.rule_draft.sender),
             SettingsField::RuleInstruction => Some(&mut self.settings_pages.rule_draft.instruction),
+            SettingsField::AccountName => self
+                .settings_pages
+                .renaming_account
+                .as_mut()
+                .map(|rename| &mut rename.name),
             SettingsField::AgentName => Some(&mut self.settings_pages.new_agent_name),
             SettingsField::GoogleClientId => Some(&mut self.settings_pages.google_client_id),
             SettingsField::GoogleClientSecret => {

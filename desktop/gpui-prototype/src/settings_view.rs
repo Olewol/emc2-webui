@@ -156,12 +156,6 @@ impl Inbox {
     fn settings_content(&self, section: Section, cx: &mut Context<Self>) -> Div {
         let palette = theme::palette();
         let accounts = self.rail_accounts();
-        let note = |text: &'static str| {
-            div()
-                .text_size(px(theme::PREVIEW_SIZE))
-                .text_color(rgb(palette.muted))
-                .child(text)
-        };
         let value = |text: String| {
             div()
                 .flex_none()
@@ -180,49 +174,12 @@ impl Inbox {
             Section::Agents => self.agents_section(cx),
             Section::Connections => self.connections_section(cx),
             Section::PhoneAccess => self.phone_access_section(cx),
-            Section::Accounts
-            | Section::Privacy
+            Section::Accounts => self.accounts_section(cx),
+            Section::Privacy
             | Section::Interaction
             | Section::Reminders
             | Section::About => {
                 let rows: Vec<gpui::AnyElement> = match section {
-                    Section::Accounts => accounts
-                        .iter()
-                        .enumerate()
-                        .map(|(index, account)| {
-                            setting_row(
-                                self.account_label(index, account),
-                                Some(
-                                    account
-                                        .error
-                                        .as_ref()
-                                        .map(|_| "Sync failed".to_owned())
-                                        .or_else(|| account.sync_status.clone())
-                                        .unwrap_or_else(|| "Connected".to_owned())
-                                        .into(),
-                                ),
-                                div()
-                                    .size(px(8.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .bg(rgb(palette.category_ink[index % 6])),
-                            )
-                        })
-                        .chain([setting_row(
-                            "Add account",
-                            Some("Connect Gmail, Outlook or any IMAP mailbox.".into()),
-                            account_action(
-                                "settings-add-account",
-                                "Add account",
-                                &self.rail_focus[3],
-                                ActionKind::Secondary,
-                                !self.setup_pending,
-                            )
-                            .on_click(cx.listener(
-                                |inbox, _, window, cx| inbox.show_account_form(window, cx),
-                            )),
-                        )])
-                        .collect(),
                     Section::Privacy => vec![
                         setting_row(
                             "Hide personal information",
@@ -379,17 +336,10 @@ impl Inbox {
                     | Section::Appearance
                     | Section::Agents
                     | Section::Connections
-                    | Section::PhoneAccess => unreachable!(),
+                    | Section::PhoneAccess
+                    | Section::Accounts => unreachable!(),
                 };
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(settings_card(rows))
-                    .when(
-                        section == Section::Accounts && accounts.is_empty(),
-                        |content| content.child(note("No accounts yet.")),
-                    )
+                div().flex().flex_col().gap_2().child(settings_card(rows))
             }
         };
         div()

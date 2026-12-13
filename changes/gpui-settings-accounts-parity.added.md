@@ -1,0 +1,1 @@
+Settings > Accounts again lists every supported provider with inline setup inside Settings, and connected accounts regain Rename, Retry connection, Reconnect with Microsoft, Disconnect and History import controls.

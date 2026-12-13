@@ -39,6 +39,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub google_client_id: Option<String>,
     #[serde(default)]
+    pub microsoft_configured: bool,
+    #[serde(default)]
     pub jev_configured: bool,
     #[serde(default)]
     pub jev_provider: String,
@@ -254,6 +256,45 @@ pub struct Account {
     pub email: String,
     pub sync_status: Option<String>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub sync_failure: Option<serde_json::Value>,
+}
+
+impl Account {
+    pub fn needs_attention(&self) -> bool {
+        self.error.is_some()
+            || self
+                .sync_failure
+                .as_ref()
+                .is_some_and(|value| !value.is_null())
+    }
+}
+
+/// One folder's history import checkpoint as the service reports it.
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryProgress {
+    pub folder: String,
+    pub label: String,
+    pub status: String,
+    #[serde(default)]
+    pub examined: u64,
+    #[serde(default)]
+    pub imported: u64,
+    #[serde(default)]
+    pub skipped_oversized: u64,
+    #[serde(default)]
+    pub explanation: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct HistoryFolders {
+    folders: Vec<HistoryProgress>,
+}
+
+#[derive(Deserialize)]
+struct HistoryActionResult {
+    progress: HistoryProgress,
 }
 
 #[derive(Deserialize)]
@@ -1061,23 +1102,79 @@ impl MailApi {
     }
 
     pub fn oauth_launch(&self, csrf: &str) -> Result<String> {
-        let launch: OAuthLaunch = self.write(
-            "POST",
-            "oauth/google/start",
-            csrf,
-            &std::collections::BTreeMap::<String, String>::new(),
-        )?;
+        self.sign_in_launch("google", csrf, BTreeMap::new())
+    }
+
+    /// Starts Microsoft sign-in, or reconnects an existing Microsoft account.
+    pub fn microsoft_launch(&self, csrf: &str, account_id: Option<&str>) -> Result<String> {
+        let body = account_id
+            .map(|id| BTreeMap::from([("accountId".to_owned(), id.to_owned())]))
+            .unwrap_or_default();
+        self.sign_in_launch("microsoft", csrf, body)
+    }
+
+    fn sign_in_launch(
+        &self,
+        provider: &str,
+        csrf: &str,
+        body: BTreeMap<String, String>,
+    ) -> Result<String> {
+        let launch: OAuthLaunch =
+            self.write("POST", &format!("oauth/{provider}/start"), csrf, &body)?;
         let base = format!("http://127.0.0.1:{}", self.port);
         let url = url::Url::parse(&base)?.join(&launch.url)?;
         if url.origin().ascii_serialization() != base
-            || url.path() != "/api/oauth/google"
+            || url.path() != format!("/api/oauth/{provider}")
             || url.fragment().is_some()
             || !url.username().is_empty()
             || url.password().is_some()
         {
-            return Err("Invalid Google sign-in link.".into());
+            return Err("Invalid sign-in link.".into());
         }
         Ok(url.into())
+    }
+
+    pub fn rename_account(&self, csrf: &str, id: &str, name: &str) -> Result<()> {
+        let route = format!("accounts/{}", segment(id)?);
+        let _: serde::de::IgnoredAny =
+            self.write("PATCH", &route, csrf, &BTreeMap::from([("name", name)]))?;
+        Ok(())
+    }
+
+    pub fn remove_account(&self, csrf: &str, id: &str) -> Result<()> {
+        let route = format!("accounts/{}", segment(id)?);
+        let _: serde::de::IgnoredAny =
+            self.write("DELETE", &route, csrf, &BTreeMap::<String, String>::new())?;
+        Ok(())
+    }
+
+    /// Retries the connection with the saved credentials.
+    pub fn reconnect_account(&self, csrf: &str, id: &str) -> Result<()> {
+        let route = format!("accounts/{}/reconnect", segment(id)?);
+        let _: serde::de::IgnoredAny =
+            self.write("POST", &route, csrf, &BTreeMap::<String, String>::new())?;
+        Ok(())
+    }
+
+    pub fn history_import(&self, id: &str) -> Result<Vec<HistoryProgress>> {
+        let route = format!("accounts/{}/history-import", segment(id)?);
+        Ok(self.get::<HistoryFolders>(&route, &[])?.folders)
+    }
+
+    pub fn history_import_action(
+        &self,
+        csrf: &str,
+        id: &str,
+        folder: &str,
+        action: &str,
+    ) -> Result<HistoryProgress> {
+        if !matches!(folder, "sent" | "archive") || !matches!(action, "start" | "stop" | "resume") {
+            return Err("Invalid history import request.".into());
+        }
+        let route = format!("accounts/{}/history-import/{folder}/{action}", segment(id)?);
+        let result: HistoryActionResult =
+            self.write("POST", &route, csrf, &BTreeMap::<String, String>::new())?;
+        Ok(result.progress)
     }
 
     pub fn write<T: DeserializeOwned>(
@@ -1651,5 +1748,143 @@ mod tests {
         assert_eq!(phone.state, "ready");
         assert!(phone.can_manage);
         assert_eq!(phone.url.as_deref(), Some("https://example.ts.net"));
+    }
+
+    #[test]
+    fn account_endpoints_use_service_routes_and_empty_action_bodies() {
+        use std::{
+            io::{BufRead, BufReader, Read, Write},
+            net::TcpListener,
+            time::Duration,
+        };
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let api = super::MailApi::connect(port, "a".repeat(64)).unwrap();
+        let progress = r#"{"accountId":"a/b","folder":"sent","label":"Sent","status":"running","examined":4,"imported":2}"#;
+        let responses = [
+            ("200 OK", r#"{"ok":true}"#.to_owned()),
+            ("200 OK", r#"{"ok":true}"#.to_owned()),
+            ("202 Accepted", r#"{"status":"queued"}"#.to_owned()),
+            (
+                "200 OK",
+                format!(
+                    r#"{{"folders":[{progress},{{"accountId":"a/b","folder":"archive","label":"Archive","status":"idle","examined":0,"imported":0}}]}}"#
+                ),
+            ),
+            ("200 OK", format!(r#"{{"progress":{progress}}}"#)),
+            (
+                "200 OK",
+                r#"{"url":"/api/oauth/microsoft?launch=ticket"}"#.to_owned(),
+            ),
+            (
+                "400 Bad Request",
+                r#"{"error":"Account not found."}"#.to_owned(),
+            ),
+        ];
+        let server = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for (status, body) in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut reader = BufReader::new(&mut stream);
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                let mut length = 0;
+                let mut csrf = false;
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
+                    let lower = line.to_ascii_lowercase();
+                    if let Some(value) = lower.strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                    csrf |= lower.starts_with("x-csrf-token: fixture");
+                }
+                let mut content = vec![0; length];
+                reader.read_exact(&mut content).unwrap();
+                seen.push((
+                    request.split(' ').take(2).collect::<Vec<_>>().join(" "),
+                    String::from_utf8(content).unwrap(),
+                    csrf,
+                ));
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+            seen
+        });
+
+        api.rename_account("fixture", "a/b", "Work").unwrap();
+        api.remove_account("fixture", "a/b").unwrap();
+        api.reconnect_account("fixture", "a/b").unwrap();
+        let folders = api.history_import("a/b").unwrap();
+        assert_eq!(folders.len(), 2);
+        assert_eq!(folders[0].label, "Sent");
+        assert_eq!((folders[0].examined, folders[0].imported), (4, 2));
+        assert_eq!(folders[1].status, "idle");
+        let progress = api
+            .history_import_action("fixture", "a/b", "sent", "stop")
+            .unwrap();
+        assert_eq!(progress.status, "running");
+        assert!(
+            api.microsoft_launch("fixture", Some("a/b"))
+                .unwrap()
+                .ends_with("/api/oauth/microsoft?launch=ticket")
+        );
+        assert_eq!(
+            api.rename_account("fixture", "a/b", "Work")
+                .unwrap_err()
+                .to_string(),
+            "Account not found."
+        );
+        assert!(
+            api.history_import_action("fixture", "a/b", "inbox", "start")
+                .is_err()
+        );
+        assert!(api.reconnect_account("fixture", "..").is_err());
+
+        let seen = server.join().unwrap();
+        let expected = [
+            ("PATCH /api/accounts/a%2Fb", r#"{"name":"Work"}"#, true),
+            ("DELETE /api/accounts/a%2Fb", "{}", true),
+            ("POST /api/accounts/a%2Fb/reconnect", "{}", true),
+            ("GET /api/accounts/a%2Fb/history-import", "", false),
+            (
+                "POST /api/accounts/a%2Fb/history-import/sent/stop",
+                "{}",
+                true,
+            ),
+            (
+                "POST /api/oauth/microsoft/start",
+                r#"{"accountId":"a/b"}"#,
+                true,
+            ),
+            ("PATCH /api/accounts/a%2Fb", r#"{"name":"Work"}"#, true),
+        ];
+        assert_eq!(seen.len(), expected.len());
+        for ((request, body, csrf), (want_request, want_body, want_csrf)) in
+            seen.iter().zip(expected)
+        {
+            assert_eq!(request, want_request);
+            if want_body.is_empty() {
+                assert!(body.is_empty());
+            } else {
+                assert_eq!(
+                    serde_json::from_str::<serde_json::Value>(body).unwrap(),
+                    serde_json::from_str::<serde_json::Value>(want_body).unwrap()
+                );
+            }
+            assert_eq!(*csrf, want_csrf);
+        }
     }
 }

@@ -525,7 +525,7 @@ impl Inbox {
                                 .border_color(gpui::transparent_black())
                                 .focus(theme::focus_ring)
                                 .on_click(cx.listener(|inbox, _, window, cx| {
-                                    inbox.settings_page = Some(Section::Accounts);
+                                    inbox.select_settings_section(Section::Accounts, cx);
                                     inbox.work_page = None;
                                     inbox.confirm_trash = None;
                                     inbox.focus.focus(window);

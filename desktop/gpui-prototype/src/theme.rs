@@ -514,7 +514,6 @@ pub const ICON_SIZE: f32 = 16.;
 pub const ICON_CELL: f32 = 32.;
 pub const TOOLTIP_OFFSET: f32 = 20.;
 pub const FIELD_HEIGHT: f32 = 36.;
-pub const FORM_TITLE_SIZE: f32 = 18.;
 pub const ATTACHMENT_NAME_WIDTH: f32 = 220.;
 pub const PAPER_INSET: f32 = 28.;
 pub const PORT_FIELD_WIDTH: f32 = 96.;
