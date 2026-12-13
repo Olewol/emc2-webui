@@ -6,7 +6,10 @@ use std::{
     },
 };
 
-use emc2_gpui_prototype::sidebar_layout::{AccentColor, AppearancePrefs, ThemePreset};
+use emc2_gpui_prototype::sidebar_layout::{
+    AccentColor, AppearancePrefs, DEFAULT_WINDOW_OPACITY, Density, ThemePreset, ViewportEdges,
+    WindowTransparency,
+};
 use gpui::{
     AssetSource, BoxShadow, Div, Hsla, ParentElement, SharedString, Styled, point, px, rgb, rgba,
     svg,
@@ -107,6 +110,10 @@ pub const DARK: Palette = Palette {
 static DARK_MODE: AtomicBool = AtomicBool::new(false);
 static THEME_PRESET: AtomicU8 = AtomicU8::new(1); // ThemePreset::Graphite
 static ACCENT_COLOR: AtomicU8 = AtomicU8::new(1); // AccentColor::Blue
+static TRANSPARENCY: AtomicU8 = AtomicU8::new(0); // WindowTransparency::Off
+static WINDOW_OPACITY: AtomicU8 = AtomicU8::new(DEFAULT_WINDOW_OPACITY);
+static FLUSH_VIEWPORT: AtomicBool = AtomicBool::new(false);
+static COMPACT_DENSITY: AtomicBool = AtomicBool::new(false);
 // Like appearance, input modality belongs to the single native window. A
 // pointer click (including programmatic focus after it) must not draw a halo.
 static KEYBOARD_FOCUS: AtomicBool = AtomicBool::new(false);
@@ -391,10 +398,38 @@ pub fn accent() -> AccentColor {
 pub fn set_accent(accent: AccentColor) {
     ACCENT_COLOR.store(accent.index() as u8, Ordering::Relaxed);
 }
+pub fn transparency() -> WindowTransparency {
+    WindowTransparency::from_index(TRANSPARENCY.load(Ordering::Relaxed) as usize)
+}
+pub fn set_transparency(value: WindowTransparency) {
+    TRANSPARENCY.store(value.index() as u8, Ordering::Relaxed);
+}
+pub fn window_opacity() -> u8 {
+    WINDOW_OPACITY.load(Ordering::Relaxed).min(100)
+}
+pub fn set_window_opacity(opacity: u8) {
+    WINDOW_OPACITY.store(opacity.min(100), Ordering::Relaxed);
+}
+pub fn flush_viewport() -> bool {
+    FLUSH_VIEWPORT.load(Ordering::Relaxed)
+}
+pub fn set_viewport_edges(edges: ViewportEdges) {
+    FLUSH_VIEWPORT.store(edges == ViewportEdges::Flush, Ordering::Relaxed);
+}
+pub fn compact_density() -> bool {
+    COMPACT_DENSITY.load(Ordering::Relaxed)
+}
+pub fn set_density(density: Density) {
+    COMPACT_DENSITY.store(density == Density::Compact, Ordering::Relaxed);
+}
 pub fn apply_appearance(prefs: AppearancePrefs, system_dark: bool) {
     set_dark(prefs.mode.resolve_dark(system_dark));
     set_preset(prefs.theme);
     set_accent(prefs.accent);
+    set_transparency(prefs.transparency);
+    set_window_opacity(prefs.window_opacity);
+    set_viewport_edges(prefs.viewport_edges);
+    set_density(prefs.density);
 }
 pub fn palette_for(dark: bool, preset: ThemePreset, accent: AccentColor) -> &'static Palette {
     &PALETTES[dark as usize][preset.index()][accent.index()]
@@ -403,16 +438,61 @@ pub fn palette() -> &'static Palette {
     palette_for(is_dark(), preset(), accent())
 }
 
-/// Keep the outer window frame opaque on all platforms (Windows, macOS, Linux).
-/// GPUI 0.2.2's DirectX11 quad blend uses `DestBlendAlpha = ONE`, which clamps
-/// destination alpha to 1.0 along antialiased curves over translucent acrylic
-/// frames and creates a dark jagged halo around rounded corners.
+/// Keep the outer window frame opaque by default on all platforms (Windows,
+/// macOS, Linux). GPUI 0.2.2's DirectX11 quad blend uses `DestBlendAlpha = ONE`,
+/// which clamps destination alpha to 1.0 along antialiased curves over
+/// translucent acrylic frames and creates a dark jagged halo around rounded
+/// corners.
 pub fn translucent() -> bool {
-    false
+    transparency() != WindowTransparency::Off
+}
+
+pub fn frame_fill_alpha(transparency: WindowTransparency, opacity: u8) -> u8 {
+    let pct = opacity.min(100) as u32;
+    match transparency {
+        WindowTransparency::Off => 0xff,
+        WindowTransparency::Subtle => (0xb0 + (pct * (0xff - 0xb0) + 50) / 100) as u8,
+        WindowTransparency::Glass => (0x66 + (pct * (0xff - 0x66) + 50) / 100) as u8,
+    }
 }
 
 pub fn frame_fill() -> gpui::Rgba {
-    rgb(palette().frame)
+    let alpha = frame_fill_alpha(transparency(), window_opacity());
+    if alpha == 0xff {
+        rgb(palette().frame)
+    } else {
+        rgba((palette().frame << 8) | u32::from(alpha))
+    }
+}
+
+pub fn frame_gap() -> f32 {
+    if flush_viewport() { 0. } else { FRAME_GAP }
+}
+
+pub fn viewport_edge_inset() -> f32 {
+    if flush_viewport() {
+        0.
+    } else {
+        VIEWPORT_EDGE_INSET
+    }
+}
+
+pub fn row_height(split: bool) -> f32 {
+    if compact_density() {
+        if split { 46. } else { 32. }
+    } else if split {
+        ROW_HEIGHT
+    } else {
+        COMPACT_ROW_HEIGHT
+    }
+}
+
+pub fn nav_height() -> f32 {
+    if compact_density() { 26. } else { NAV_HEIGHT }
+}
+
+pub fn row_inset() -> f32 {
+    if compact_density() { 12. } else { ROW_INSET }
 }
 
 /// Native macOS builds use SF Pro (`.SystemUIFont` -> `.AppleSystemUIFont`);
@@ -472,6 +552,14 @@ pub const CAPTION_WIDTH: f32 = 46.;
 pub const CAPTION_RESIZE_INSET: f32 = 8.;
 #[cfg(any(windows, test))]
 pub const CAPTION_CLOSE_HOVER: u32 = 0xc42b1c;
+#[cfg(windows)]
+pub const TRAFFIC_CLOSE: u32 = 0xff5f57;
+#[cfg(windows)]
+pub const TRAFFIC_MIN: u32 = 0xfebc2e;
+#[cfg(windows)]
+pub const TRAFFIC_MAX: u32 = 0x28c840;
+#[cfg(windows)]
+pub const TRAFFIC_CONTROLS_WIDTH: f32 = 76.;
 pub const LIST_TOOLBAR_HEIGHT: f32 = 38.;
 pub const ROW_MARK_WIDTH: f32 = 2.;
 pub const CONTROL_RADIUS: f32 = 6.;
@@ -968,6 +1056,23 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn frame_fill_alpha_scales_with_transparency_and_opacity() {
+        assert_eq!(frame_fill_alpha(WindowTransparency::Off, 0), 0xff);
+        assert_eq!(frame_fill_alpha(WindowTransparency::Off, 50), 0xff);
+        assert_eq!(frame_fill_alpha(WindowTransparency::Subtle, 100), 0xff);
+        assert_eq!(frame_fill_alpha(WindowTransparency::Glass, 100), 0xff);
+        let subtle_50 = frame_fill_alpha(WindowTransparency::Subtle, 50);
+        let glass_50 = frame_fill_alpha(WindowTransparency::Glass, 50);
+        assert!(subtle_50 > glass_50);
+        assert!(subtle_50 < 0xff);
+        assert!(glass_50 > 0);
+        assert_eq!(
+            frame_fill_alpha(WindowTransparency::Glass, 200),
+            frame_fill_alpha(WindowTransparency::Glass, 100)
+        );
+    }
 }
 
 pub fn mark_corners<T: Styled>(element: T, small: f32, large: f32) -> T {
@@ -1003,14 +1108,19 @@ pub fn focus_ring<T: Styled>(element: T) -> T {
 /// renderers.
 /// No corner-cover overlays: the real native frame shows through the cutouts.
 pub fn viewport_surface() -> impl gpui::IntoElement {
+    let flush = flush_viewport();
     gpui::canvas(
         |_, _, _| (),
-        |bounds, (), window, _| {
+        move |bounds, (), window, _| {
             use gpui::{Bounds, fill, size};
+            let color = rgb(palette().pane);
+            if flush {
+                window.paint_quad(fill(bounds, color));
+                return;
+            }
             let r = px(VIEWPORT_RADIUS)
                 .min(bounds.size.width / 2.)
                 .min(bounds.size.height / 2.);
-            let color = rgb(palette().pane);
             window.paint_quad(fill(
                 Bounds::new(
                     bounds.origin + point(r, px(0.)),

@@ -234,10 +234,261 @@ impl AccentColor {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum WindowTransparency {
+    #[default]
+    Off,
+    Subtle,
+    Glass,
+}
+
+impl WindowTransparency {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Subtle, Self::Glass];
+    pub const MACOS: [Self; 2] = [Self::Off, Self::Glass];
+
+    pub fn choices(is_macos: bool) -> &'static [Self] {
+        if is_macos { &Self::MACOS } else { &Self::ALL }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Subtle => "subtle",
+            Self::Glass => "glass",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Subtle => "Subtle",
+            Self::Glass => "Glass",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" | "none" => Some(Self::Off),
+            "subtle" | "mica" => Some(Self::Subtle),
+            "glass" | "acrylic" => Some(Self::Glass),
+            _ => None,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Off => 0,
+            Self::Subtle => 1,
+            Self::Glass => 2,
+        }
+    }
+
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL.get(index).copied().unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ReadingPane {
+    #[default]
+    SideBySide,
+    FullWidth,
+}
+
+impl ReadingPane {
+    pub const ALL: [Self; 2] = [Self::SideBySide, Self::FullWidth];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::SideBySide => "split",
+            Self::FullWidth => "full",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SideBySide => "Side by side",
+            Self::FullWidth => "Full width",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "split" | "side_by_side" => Some(Self::SideBySide),
+            "full" | "full_width" => Some(Self::FullWidth),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ReaderToolbarMode {
+    #[default]
+    Compact,
+    ActionsOnly,
+    TwoRows,
+}
+
+impl ReaderToolbarMode {
+    pub const ALL: [Self; 3] = [Self::Compact, Self::ActionsOnly, Self::TwoRows];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Compact => "compact",
+            Self::ActionsOnly => "actions",
+            Self::TwoRows => "separate",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Compact => "One compact row",
+            Self::ActionsOnly => "Actions only",
+            Self::TwoRows => "Two rows",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "compact" => Some(Self::Compact),
+            "actions" => Some(Self::ActionsOnly),
+            "separate" | "two_rows" => Some(Self::TwoRows),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ViewportEdges {
+    #[default]
+    Inset,
+    Flush,
+}
+
+impl ViewportEdges {
+    pub const ALL: [Self; 2] = [Self::Inset, Self::Flush];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Inset => "inset",
+            Self::Flush => "flush",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Inset => "Inset",
+            Self::Flush => "Flush",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "inset" => Some(Self::Inset),
+            "flush" => Some(Self::Flush),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Density {
+    #[default]
+    Comfortable,
+    Compact,
+}
+
+impl Density {
+    pub const ALL: [Self; 2] = [Self::Comfortable, Self::Compact];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Comfortable => "comfortable",
+            Self::Compact => "compact",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Comfortable => "Comfortable",
+            Self::Compact => "Compact",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "comfortable" => Some(Self::Comfortable),
+            "compact" => Some(Self::Compact),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum WindowControlsStyle {
+    MacOs,
+    #[default]
+    Windows,
+}
+
+impl WindowControlsStyle {
+    pub const ALL: [Self; 2] = [Self::MacOs, Self::Windows];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::MacOs => "mac",
+            Self::Windows => "windows",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::MacOs => "macOS",
+            Self::Windows => "Windows",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mac" | "macos" => Some(Self::MacOs),
+            "windows" => Some(Self::Windows),
+            _ => None,
+        }
+    }
+}
+
+pub const DEFAULT_WINDOW_OPACITY: u8 = 100;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct AppearancePrefs {
     pub mode: AppearanceMode,
     pub theme: ThemePreset,
     pub accent: AccentColor,
+    pub transparency: WindowTransparency,
+    pub window_opacity: u8,
+    pub reading_pane: ReadingPane,
+    pub reader_toolbar: ReaderToolbarMode,
+    pub viewport_edges: ViewportEdges,
+    pub density: Density,
+    pub window_controls: WindowControlsStyle,
+    pub window_controls_right: bool,
+}
+
+impl Default for AppearancePrefs {
+    fn default() -> Self {
+        Self {
+            mode: AppearanceMode::default(),
+            theme: ThemePreset::default(),
+            accent: AccentColor::default(),
+            transparency: WindowTransparency::default(),
+            window_opacity: DEFAULT_WINDOW_OPACITY,
+            reading_pane: ReadingPane::default(),
+            reader_toolbar: ReaderToolbarMode::default(),
+            viewport_edges: ViewportEdges::default(),
+            density: Density::default(),
+            window_controls: WindowControlsStyle::default(),
+            window_controls_right: true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -290,6 +541,40 @@ impl SidebarLayout {
                 && let Some(accent) = AccentColor::parse(value)
             {
                 layout.appearance.accent = accent;
+            } else if let Some(value) = line.strip_prefix("appearance transparency ")
+                && let Some(transparency) = WindowTransparency::parse(value)
+            {
+                layout.appearance.transparency = transparency;
+            } else if let Some(value) = line.strip_prefix("appearance opacity ")
+                && let Ok(opacity) = value.parse::<u8>()
+            {
+                layout.appearance.window_opacity = opacity.min(100);
+            } else if let Some(value) = line.strip_prefix("appearance reading ")
+                && let Some(reading_pane) = ReadingPane::parse(value)
+            {
+                layout.appearance.reading_pane = reading_pane;
+            } else if let Some(value) = line.strip_prefix("appearance reader_toolbar ")
+                && let Some(reader_toolbar) = ReaderToolbarMode::parse(value)
+            {
+                layout.appearance.reader_toolbar = reader_toolbar;
+            } else if let Some(value) = line.strip_prefix("appearance viewport_edges ")
+                && let Some(viewport_edges) = ViewportEdges::parse(value)
+            {
+                layout.appearance.viewport_edges = viewport_edges;
+            } else if let Some(value) = line.strip_prefix("appearance density ")
+                && let Some(density) = Density::parse(value)
+            {
+                layout.appearance.density = density;
+            } else if let Some(value) = line.strip_prefix("appearance window_controls ")
+                && let Some(style) = WindowControlsStyle::parse(value)
+            {
+                layout.appearance.window_controls = style;
+            } else if let Some(value) = line.strip_prefix("appearance window_controls_side ") {
+                match value {
+                    "left" => layout.appearance.window_controls_right = false,
+                    "right" => layout.appearance.window_controls_right = true,
+                    _ => {}
+                }
             }
         }
         layout
@@ -325,6 +610,48 @@ impl SidebarLayout {
         }
         if self.appearance.accent != AccentColor::default() {
             lines.push(format!("appearance accent {}", self.appearance.accent.id()));
+        }
+        if self.appearance.transparency != WindowTransparency::default() {
+            lines.push(format!(
+                "appearance transparency {}",
+                self.appearance.transparency.id()
+            ));
+        }
+        if self.appearance.window_opacity != DEFAULT_WINDOW_OPACITY {
+            lines.push(format!(
+                "appearance opacity {}",
+                self.appearance.window_opacity.min(100)
+            ));
+        }
+        if self.appearance.reading_pane != ReadingPane::default() {
+            lines.push(format!(
+                "appearance reading {}",
+                self.appearance.reading_pane.id()
+            ));
+        }
+        if self.appearance.reader_toolbar != ReaderToolbarMode::default() {
+            lines.push(format!(
+                "appearance reader_toolbar {}",
+                self.appearance.reader_toolbar.id()
+            ));
+        }
+        if self.appearance.viewport_edges != ViewportEdges::default() {
+            lines.push(format!(
+                "appearance viewport_edges {}",
+                self.appearance.viewport_edges.id()
+            ));
+        }
+        if self.appearance.density != Density::default() {
+            lines.push(format!("appearance density {}", self.appearance.density.id()));
+        }
+        if self.appearance.window_controls != WindowControlsStyle::default() {
+            lines.push(format!(
+                "appearance window_controls {}",
+                self.appearance.window_controls.id()
+            ));
+        }
+        if !self.appearance.window_controls_right {
+            lines.push("appearance window_controls_side left".to_owned());
         }
         lines.join("\n")
     }
@@ -408,5 +735,74 @@ mod tests {
         assert!(AppearanceMode::System.resolve_dark(true));
         assert!(!AppearanceMode::Light.resolve_dark(true));
         assert!(AppearanceMode::Dark.resolve_dark(false));
+    }
+
+    #[test]
+    fn appearance_window_layout_density_and_controls_round_trip() {
+        let mut layout = SidebarLayout::default();
+        layout.appearance.transparency = WindowTransparency::Glass;
+        layout.appearance.window_opacity = 72;
+        layout.appearance.reading_pane = ReadingPane::FullWidth;
+        layout.appearance.reader_toolbar = ReaderToolbarMode::ActionsOnly;
+        layout.appearance.viewport_edges = ViewportEdges::Flush;
+        layout.appearance.density = Density::Compact;
+        layout.appearance.window_controls = WindowControlsStyle::MacOs;
+        layout.appearance.window_controls_right = false;
+        let text = layout.serialize();
+        assert_eq!(
+            text,
+            concat!(
+                "appearance transparency glass\n",
+                "appearance opacity 72\n",
+                "appearance reading full\n",
+                "appearance reader_toolbar actions\n",
+                "appearance viewport_edges flush\n",
+                "appearance density compact\n",
+                "appearance window_controls mac\n",
+                "appearance window_controls_side left"
+            )
+        );
+        assert_eq!(SidebarLayout::parse(&text), layout);
+    }
+
+    #[test]
+    fn appearance_parse_clamps_opacity_and_ignores_invalid_values() {
+        let layout = SidebarLayout::parse(concat!(
+            "appearance transparency mica\n",
+            "appearance opacity 145\n",
+            "appearance reading bogus\n",
+            "appearance reader_toolbar separate\n",
+            "appearance viewport_edges nope\n",
+            "appearance density compact\n",
+            "appearance window_controls unknown\n",
+            "appearance window_controls_side center\n",
+        ));
+        assert_eq!(layout.appearance.transparency, WindowTransparency::Subtle);
+        assert_eq!(layout.appearance.window_opacity, 100);
+        assert_eq!(layout.appearance.reading_pane, ReadingPane::SideBySide);
+        assert_eq!(layout.appearance.reader_toolbar, ReaderToolbarMode::TwoRows);
+        assert_eq!(layout.appearance.viewport_edges, ViewportEdges::Inset);
+        assert_eq!(layout.appearance.density, Density::Compact);
+        assert_eq!(
+            layout.appearance.window_controls,
+            WindowControlsStyle::Windows
+        );
+        assert!(layout.appearance.window_controls_right);
+    }
+
+    #[test]
+    fn transparency_choices_omit_subtle_on_macos() {
+        assert_eq!(
+            WindowTransparency::choices(true),
+            &[WindowTransparency::Off, WindowTransparency::Glass]
+        );
+        assert_eq!(
+            WindowTransparency::choices(false),
+            &[
+                WindowTransparency::Off,
+                WindowTransparency::Subtle,
+                WindowTransparency::Glass
+            ]
+        );
     }
 }

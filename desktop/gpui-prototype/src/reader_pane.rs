@@ -353,8 +353,16 @@ impl Inbox {
 
     /// Fetches the selected message without changing its read state.
 
-    pub(crate) fn reader(&mut self, list_width: Pixels, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let reader_width = self.working_width(window) - list_width - px(theme::SPLITTER_WIDTH);
+    pub(crate) fn reader(
+        &mut self,
+        list_width: Option<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let reader_width = match list_width {
+            Some(list_width) => self.working_width(window) - list_width - px(theme::SPLITTER_WIDTH),
+            None => self.working_width(window),
+        };
         let text_indent = if reader_width >= px(600.) {
             theme::READER_TEXT_INDENT
         } else {

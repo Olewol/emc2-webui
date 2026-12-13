@@ -46,7 +46,10 @@ use emc2_gpui_prototype::{
     mail_date,
     reader_model::{Reader, ReaderSettings},
     settings_sections::Section,
-    sidebar_layout::{AccentColor, AppearanceMode, Heading, SidebarLayout, ThemePreset},
+    sidebar_layout::{
+        AccentColor, AppearanceMode, Density, Heading, ReaderToolbarMode, ReadingPane,
+        SidebarLayout, ThemePreset, ViewportEdges, WindowTransparency,
+    },
     updates::{self, UpdateChannel, UpdateCheck, UpdateStatus},
     workspace::WorkPage,
 };
@@ -650,6 +653,68 @@ impl Inbox {
     fn set_accent_color(&mut self, accent: AccentColor, cx: &mut Context<Self>) {
         self.sidebar.appearance.accent = accent;
         theme::set_accent(accent);
+        self.save_appearance(cx);
+    }
+
+    fn set_window_transparency(
+        &mut self,
+        transparency: WindowTransparency,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar.appearance.transparency = transparency;
+        theme::set_transparency(transparency);
+        window.set_background_appearance(if theme::translucent() {
+            gpui::WindowBackgroundAppearance::Blurred
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        });
+        self.save_appearance(cx);
+    }
+
+    fn set_window_opacity(&mut self, opacity: u8, cx: &mut Context<Self>) {
+        let clamped = opacity.min(100);
+        self.sidebar.appearance.window_opacity = clamped;
+        theme::set_window_opacity(clamped);
+        self.save_appearance(cx);
+    }
+
+    fn set_reading_pane(&mut self, reading_pane: ReadingPane, cx: &mut Context<Self>) {
+        self.sidebar.appearance.reading_pane = reading_pane;
+        self.save_appearance(cx);
+    }
+
+    fn set_reader_toolbar(&mut self, reader_toolbar: ReaderToolbarMode, cx: &mut Context<Self>) {
+        self.sidebar.appearance.reader_toolbar = reader_toolbar;
+        self.save_appearance(cx);
+    }
+
+    fn set_viewport_edges(&mut self, viewport_edges: ViewportEdges, cx: &mut Context<Self>) {
+        self.sidebar.appearance.viewport_edges = viewport_edges;
+        theme::set_viewport_edges(viewport_edges);
+        self.save_appearance(cx);
+    }
+
+    fn set_density(&mut self, density: Density, cx: &mut Context<Self>) {
+        self.sidebar.appearance.density = density;
+        theme::set_density(density);
+        self.save_appearance(cx);
+    }
+
+    #[cfg(windows)]
+    fn set_window_controls(
+        &mut self,
+        style: emc2_gpui_prototype::sidebar_layout::WindowControlsStyle,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar.appearance.window_controls = style;
+        self.save_appearance(cx);
+    }
+
+    #[cfg(windows)]
+    fn toggle_window_controls_right(&mut self, cx: &mut Context<Self>) {
+        self.sidebar.appearance.window_controls_right =
+            !self.sidebar.appearance.window_controls_right;
         self.save_appearance(cx);
     }
 
@@ -1446,6 +1511,12 @@ impl Inbox {
             }
             _ => return,
         };
+        if self.open.is_some()
+            && self.sidebar.appearance.reading_pane == ReadingPane::FullWidth
+            && self.open != Some(self.selected)
+        {
+            return self.open_row(self.selected, cx);
+        }
         self.reveal_mail_row(self.selected, strategy);
         cx.notify();
     }
@@ -1460,7 +1531,10 @@ impl Render for Inbox {
         {
             self.setup = None;
         }
-        let split = self.has_detail_pane();
+        let has_detail = self.has_detail_pane();
+        let full_width_reader = has_detail
+            && self.sidebar.appearance.reading_pane == ReadingPane::FullWidth;
+        let split = has_detail && !full_width_reader;
         let list_focused = self.focus.is_focused(window);
         let list_width = self.split_list_width(window);
         let list = div()
@@ -1496,7 +1570,7 @@ impl Render for Inbox {
                 if self.rows.is_empty() {
                     return this.child(
                         div()
-                            .px(px(theme::ROW_INSET))
+                            .px(px(theme::row_inset()))
                             .py_5()
                             .text_color(rgb(theme::palette().muted))
                             .child("No messages in this view."),
@@ -1515,15 +1589,11 @@ impl Render for Inbox {
                                         .into_any_element(),
                                     ListRow::Date(day) => div()
                                         .w_full()
-                                        .h(px(if split {
-                                            theme::ROW_HEIGHT
-                                        } else {
-                                            theme::COMPACT_ROW_HEIGHT
-                                        }))
+                                        .h(px(theme::row_height(split)))
                                         .flex()
                                         .items_end()
                                         .pb(px(8.))
-                                        .px(px(theme::ROW_INSET))
+                                        .px(px(theme::row_inset()))
                                         .font_family(theme::META_FONT)
                                         .text_size(px(theme::META_SIZE))
                                         .text_color(rgb(theme::palette().muted))
@@ -1555,7 +1625,7 @@ impl Render for Inbox {
                     inbox.drag_start = Some((event.position.x, inbox.split_list_width(window)));
                 }),
             );
-        let detail = if split {
+        let detail = if has_detail {
             let mut reader = div().flex_1().min_w_0().flex().flex_col();
             if self.preview {
                 if self.open != Some(self.selected) {
@@ -1569,20 +1639,69 @@ impl Render for Inbox {
                             .child("Actions apply to the highlighted message"),
                     );
                 }
-                reader = reader.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .flex_none()
-                        .min_h(px(theme::LIST_TOOLBAR_HEIGHT))
-                        .px(px(theme::ROW_INSET))
-                        .border_b_1()
-                        .border_color(rgb(theme::palette().rule))
-                        .child(self.mail_controls(true, cx).flex_none())
-                        .child(self.reader_navigation(cx)),
-                );
+                let toolbar_mode = if full_width_reader {
+                    self.sidebar.appearance.reader_toolbar
+                } else {
+                    ReaderToolbarMode::Compact
+                };
+                match toolbar_mode {
+                    ReaderToolbarMode::Compact => {
+                        reader = reader.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .flex_none()
+                                .min_h(px(theme::LIST_TOOLBAR_HEIGHT))
+                                .px(px(theme::row_inset()))
+                                .border_b_1()
+                                .border_color(rgb(theme::palette().rule))
+                                .child(self.mail_controls(true, cx).flex_none())
+                                .child(self.reader_navigation(cx)),
+                        );
+                    }
+                    ReaderToolbarMode::ActionsOnly => {
+                        reader = reader.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .flex_none()
+                                .min_h(px(theme::LIST_TOOLBAR_HEIGHT))
+                                .px(px(theme::row_inset()))
+                                .border_b_1()
+                                .border_color(rgb(theme::palette().rule))
+                                .child(self.mail_controls(true, cx).flex_none()),
+                        );
+                    }
+                    ReaderToolbarMode::TwoRows => {
+                        reader = reader
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .flex_none()
+                                    .min_h(px(theme::LIST_TOOLBAR_HEIGHT - 4.))
+                                    .px(px(theme::row_inset()))
+                                    .border_b_1()
+                                    .border_color(rgb(theme::palette().rule))
+                                    .child(self.reader_navigation(cx)),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .flex_none()
+                                    .min_h(px(theme::LIST_TOOLBAR_HEIGHT - 4.))
+                                    .px(px(theme::row_inset()))
+                                    .border_b_1()
+                                    .border_color(rgb(theme::palette().rule))
+                                    .child(self.mail_controls(true, cx).flex_none()),
+                            );
+                    }
+                }
             }
-            reader.child(self.reader(list_width, window, cx))
+            let reader_list_width = if full_width_reader { None } else { Some(list_width) };
+            reader.child(self.reader(reader_list_width, window, cx))
         } else {
             div()
         };
@@ -1651,13 +1770,13 @@ impl Render for Inbox {
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
-                            .mt(px(theme::FRAME_GAP))
-                            .mr(px(theme::FRAME_GAP))
-                            .mb(px(theme::FRAME_GAP))
+                            .mt(px(theme::frame_gap()))
+                            .mr(px(theme::frame_gap()))
+                            .mb(px(theme::frame_gap()))
                             .when(!self.sidebar.open, |viewport| {
-                                viewport.ml(px(theme::FRAME_GAP))
+                                viewport.ml(px(theme::frame_gap()))
                             })
-                            .p(px(theme::VIEWPORT_EDGE_INSET))
+                            .p(px(theme::viewport_edge_inset()))
                             .overflow_hidden()
                             .flex()
                             .flex_col()
@@ -1681,10 +1800,9 @@ impl Render for Inbox {
                                             .flex_1()
                                             .min_h_0()
                                             .flex()
-                                            .child(list)
-                                            .when(split, |panes| {
-                                                panes.child(splitter).child(detail)
-                                            }),
+                                            .when(!full_width_reader, |panes| panes.child(list))
+                                            .when(split, |panes| panes.child(splitter))
+                                            .when(has_detail, |panes| panes.child(detail)),
                                     )
                             }),
                     )
@@ -1718,7 +1836,11 @@ impl Render for Inbox {
             });
         #[cfg(windows)]
         let root = root
-            .child(Self::window_caption(window))
+            .child(Self::window_caption(
+                window,
+                self.sidebar.appearance.window_controls,
+                self.sidebar.appearance.window_controls_right,
+            ))
             .when(!window.is_maximized(), |root| {
                 root.child(
                     div()
@@ -1849,6 +1971,12 @@ fn run_window(
                 }
             })
             .detach();
+            let initial_appearance = preference
+                .as_deref()
+                .and_then(|path| fs::read_to_string(sidebar_file(path)).ok())
+                .map(|text| SidebarLayout::parse(&text).appearance)
+                .unwrap_or_default();
+            theme::apply_appearance(initial_appearance, false);
             let dimensions = if cfg!(target_os = "macos") {
                 size(px(1280.), px(800.))
             } else {

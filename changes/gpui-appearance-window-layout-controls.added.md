@@ -1,0 +1,1 @@
+GPUI Settings > Appearance now adds window transparency and opacity, side-by-side vs full-width reading pane, full-width reader toolbar modes, inset vs flush viewport edges, comfortable vs compact density, and macOS/Windows window control style and placement, saved across restarts.

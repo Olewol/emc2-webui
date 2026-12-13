@@ -2,6 +2,8 @@
 
 use emc2_gpui_prototype::mail::MailAction;
 #[cfg(windows)]
+use emc2_gpui_prototype::sidebar_layout::WindowControlsStyle;
+#[cfg(windows)]
 use gpui::WindowControlArea;
 use gpui::{
     ClickEvent, Context, CursorStyle, Div, FocusHandle, FontWeight, Pixels, Window, div,
@@ -275,7 +277,7 @@ impl Inbox {
             0.
         };
         window.viewport_size().width
-            - px(sidebar + 2. * (theme::FRAME_GAP + theme::VIEWPORT_EDGE_INSET))
+            - px(sidebar + 2. * (theme::frame_gap() + theme::viewport_edge_inset()))
     }
 
     pub(crate) fn max_list_width(&self, window: &Window) -> Pixels {
@@ -294,16 +296,35 @@ impl Inbox {
 
     /// A sidebar group heading that folds its rows; the fold is saved with the layout.
 
+    #[cfg(windows)]
+    pub(crate) fn caption_reserved_width(&self) -> f32 {
+        match self.sidebar.appearance.window_controls {
+            WindowControlsStyle::Windows => theme::CAPTION_WIDTH * 3. + 8.,
+            WindowControlsStyle::MacOs => theme::TRAFFIC_CONTROLS_WIDTH + 8.,
+        }
+    }
+
     pub(crate) fn workspace_toolbar(&self, cx: &mut Context<Self>) -> Div {
+        #[cfg(windows)]
+        let controls_right = self.sidebar.appearance.window_controls_right;
+        #[cfg(windows)]
+        let controls_width = self.caption_reserved_width();
+        #[cfg(not(windows))]
+        let controls_right = true;
+        #[cfg(not(windows))]
+        let controls_width = 0.0_f32;
+        let left_caption_inset = cfg!(windows) && !controls_right && !self.sidebar.open;
+        let right_caption_inset = cfg!(windows) && controls_right;
         div()
             .h(px(theme::HEADER_HEIGHT))
             .flex_none()
             .pt(px(theme::HEADER_TOP_INSET))
-            .when(self.sidebar.open, |bar| bar.pl_2p5())
-            .when(!self.sidebar.open, |bar| bar.pl_4())
-            .when(!cfg!(windows) || self.preview, |bar| bar.pr_4())
-            .when(cfg!(windows) && !self.preview, |bar| {
-                bar.pr(px(theme::CAPTION_WIDTH * 3. + 8.))
+            .when(left_caption_inset, |bar| bar.pl(px(controls_width)))
+            .when(!left_caption_inset && self.sidebar.open, |bar| bar.pl_2p5())
+            .when(!left_caption_inset && !self.sidebar.open, |bar| bar.pl_4())
+            .when(!right_caption_inset || self.preview, |bar| bar.pr_4())
+            .when(right_caption_inset && !self.preview, |bar| {
+                bar.pr(px(controls_width))
             })
             .flex()
             .items_center()
@@ -343,8 +364,8 @@ impl Inbox {
                         .gap_2()
                         .children(trailing)
                         .children(self.toolbar_settings(cx))
-                        .when(cfg!(windows), |side| {
-                            side.child(div().flex_none().w(px(theme::CAPTION_SPACER)))
+                        .when(right_caption_inset, |side| {
+                            side.child(div().flex_none().w(px(controls_width - 16.)))
                         }),
                 )
             })
@@ -428,32 +449,75 @@ impl Inbox {
     }
 
     #[cfg(windows)]
-    pub(crate) fn window_caption(window: &Window) -> Div {
-        div()
+    pub(crate) fn window_caption(
+        window: &Window,
+        style: WindowControlsStyle,
+        right: bool,
+    ) -> Div {
+        let base = div()
             .absolute()
             .top_0()
-            .right_0()
+            .when(right, |bar| bar.right_0())
+            .when(!right, |bar| bar.left_0())
             .h(px(theme::HEADER_HEIGHT + theme::HEADER_TOP_INSET))
-            .flex()
-            .child(caption_button(
-                "caption-min",
-                "caption-minimize",
-                WindowControlArea::Min,
-            ))
-            .child(caption_button(
-                "caption-max",
-                if window.is_maximized() {
-                    "caption-restore"
-                } else {
-                    "caption-maximize"
-                },
-                WindowControlArea::Max,
-            ))
-            .child(caption_button(
-                "caption-close",
-                "close",
-                WindowControlArea::Close,
-            ))
+            .flex();
+        match style {
+            WindowControlsStyle::Windows => base
+                .child(caption_button(
+                    "caption-min",
+                    "caption-minimize",
+                    WindowControlArea::Min,
+                ))
+                .child(caption_button(
+                    "caption-max",
+                    if window.is_maximized() {
+                        "caption-restore"
+                    } else {
+                        "caption-maximize"
+                    },
+                    WindowControlArea::Max,
+                ))
+                .child(caption_button(
+                    "caption-close",
+                    "close",
+                    WindowControlArea::Close,
+                )),
+            WindowControlsStyle::MacOs => base
+                .px_3()
+                .items_center()
+                .gap_2()
+                .child(traffic_light_button(
+                    "traffic-close",
+                    theme::TRAFFIC_CLOSE,
+                    WindowControlArea::Close,
+                ))
+                .child(traffic_light_button(
+                    "traffic-min",
+                    theme::TRAFFIC_MIN,
+                    WindowControlArea::Min,
+                ))
+                .child(traffic_light_button(
+                    "traffic-max",
+                    theme::TRAFFIC_MAX,
+                    WindowControlArea::Max,
+                )),
+        }
     }
 
+}
+
+#[cfg(windows)]
+fn traffic_light_button(
+    id: &'static str,
+    color: u32,
+    area: WindowControlArea,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(12.))
+        .rounded_full()
+        .bg(rgb(color))
+        .cursor_pointer()
+        .occlude()
+        .window_control_area(area)
 }

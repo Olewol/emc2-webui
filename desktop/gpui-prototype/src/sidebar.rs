@@ -22,7 +22,7 @@ pub(crate) fn rail_control(id: &'static str, icon: &'static str, label: &'static
 fn rail_row(id: &'static str, icon: &'static str, label: &'static str) -> gpui::Stateful<Div> {
     control_base(id, "")
         .w_full()
-        .h(px(theme::NAV_HEIGHT))
+        .h(px(theme::nav_height()))
         .text_color(rgb(theme::palette().nav_ink))
         .gap_2()
         .child(theme::icon(icon).text_color(rgb(theme::palette().muted)))
@@ -360,7 +360,7 @@ impl Inbox {
                                 .id(("account-filter", index))
                                 .relative()
                                 .w_full()
-                                .min_h(px(theme::NAV_HEIGHT))
+                                .min_h(px(theme::nav_height()))
                                 .px_2()
                                 .flex()
                                 .items_center()
@@ -472,6 +472,16 @@ impl Inbox {
                             .occlude()
                             .window_control_area(gpui::WindowControlArea::Drag)
                     })
+                    .when(
+                        cfg!(windows) && !self.sidebar.appearance.window_controls_right,
+                        |brand| {
+                            #[cfg(windows)]
+                            let inset = self.caption_reserved_width();
+                            #[cfg(not(windows))]
+                            let inset = 0.0_f32;
+                            brand.pl(px(inset))
+                        },
+                    )
                     .child(div().px_2().flex().items_center().child(theme::brand())),
             )
             .child(nav)

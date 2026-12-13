@@ -363,7 +363,7 @@ impl Inbox {
             .items_center()
             .gap_2()
             .min_h(px(theme::LIST_TOOLBAR_HEIGHT))
-            .px(px(theme::ROW_INSET))
+            .px(px(theme::row_inset()))
             .py_1p5()
             .border_b_1()
             .border_color(rgb(theme::palette().rule))

@@ -340,12 +340,8 @@ impl Inbox {
             .relative()
             .rounded(px(theme::CONTROL_RADIUS))
             .w_full()
-            .h(px(if split {
-                theme::ROW_HEIGHT
-            } else {
-                theme::COMPACT_ROW_HEIGHT
-            }))
-            .px(px(theme::ROW_INSET))
+            .h(px(theme::row_height(split)))
+            .px(px(theme::row_inset()))
             .flex()
             .items_center()
             .gap_2()
@@ -460,7 +456,7 @@ impl Inbox {
                         message.unread,
                         Some(
                             (self.split_list_width(window)
-                                - px(16. + 2. * theme::ROW_INSET + 24. + 8.))
+                                - px(16. + 2. * theme::row_inset() + 24. + 8.))
                             .max(px(1.)),
                         ),
                     )),
