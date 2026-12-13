@@ -1,6 +1,9 @@
 use emc2_gpui_prototype::{
     profile_access::ProfileLock,
-    tray_lifecycle::{Action, Event, TRAY_CLOSE_OWNER, TRAY_CLOSE_REJECTED, Tray},
+    tray_lifecycle::{
+        Action, Event, IconRegistration, TRAY_CLOSE_OWNER, TRAY_CLOSE_REJECTED, Tray,
+        should_quit_on_window_close,
+    },
 };
 use std::{
     error::Error,
@@ -20,8 +23,8 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{
-        CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, POINT,
-        WPARAM,
+        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_CLASS_ALREADY_EXISTS, GetLastError, HANDLE, HWND,
+        LPARAM, LRESULT, POINT, WPARAM,
     },
     Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
     System::{
@@ -47,6 +50,7 @@ const QUIT: u32 = WM_APP + 3;
 const EXPLORER_RESTART: u32 = WM_APP + 4;
 const TRAY_INPUT: u32 = WM_APP + 5;
 const TICK: usize = 1;
+const EMBEDDED_ICON_PNG: &[u8] = include_bytes!("../../../build/icon.png");
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
@@ -376,27 +380,33 @@ impl Host {
         }
     }
 
-    fn reap_window(&mut self) -> Result<()> {
+    fn reap_window(&mut self, shell: &mut Shell) -> Result<()> {
         if let Some(window) = &mut self.window {
             if window.try_wait()?.is_some() {
                 self.window.take();
+                let tray_before_close = self.tray;
+                let has_tray_icon = shell.icon.is_added() || shell.add_icon();
                 self.event(Event::WindowClosed)?;
+                if should_quit_on_window_close(tray_before_close, has_tray_icon) {
+                    self.event(Event::Quit)?;
+                }
             }
         }
         Ok(())
     }
 
-    fn tick(&mut self) -> Result<bool> {
+    fn tick(&mut self, shell: &mut Shell) -> Result<bool> {
+        shell.ensure_icon();
         if let Some(status) = self.service.child.try_wait()? {
             if self.tray != Tray::Quitting || !status.success() {
                 return Err(
                     "The preview mail service stopped. For an existing profile, check that Electron is closed and port 32145 is free.".into(),
                 );
             }
-            self.reap_window()?;
+            self.reap_window(shell)?;
             return Ok(self.window.is_some());
         }
-        self.reap_window()?;
+        self.reap_window(shell)?;
         if self.tray == Tray::ClosingWindow {
             self.request_close();
         }
@@ -463,24 +473,71 @@ unsafe extern "system" fn default_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARA
     unsafe { DefWindowProcW(hwnd, msg, w, l) }
 }
 
+fn tray_icon_dimensions() -> (i32, i32) {
+    let width = unsafe { GetSystemMetrics(SM_CXSMICON) };
+    let height = unsafe { GetSystemMetrics(SM_CYSMICON) };
+    (
+        if width > 0 { width } else { 16 },
+        if height > 0 { height } else { 16 },
+    )
+}
+
+fn load_embedded_icon(png: &[u8], width: i32, height: i32) -> HICON {
+    let Ok(len) = u32::try_from(png.len()) else {
+        return null_mut();
+    };
+    unsafe {
+        CreateIconFromResourceEx(
+            png.as_ptr(),
+            len,
+            1,
+            0x0003_0000,
+            width,
+            height,
+            LR_DEFAULTCOLOR,
+        )
+    }
+}
+
+fn load_tray_icon(icon_path: &Path) -> HICON {
+    let (width, height) = tray_icon_dimensions();
+    unsafe {
+        let mut icon = LoadImageW(
+            null_mut(),
+            wide(icon_path).as_ptr(),
+            IMAGE_ICON,
+            width,
+            height,
+            LR_LOADFROMFILE,
+        );
+        if icon.is_null() {
+            icon = load_embedded_icon(EMBEDDED_ICON_PNG, width, height);
+        }
+        if icon.is_null() {
+            icon = CopyIcon(LoadIconW(null_mut(), IDI_APPLICATION));
+        }
+        icon
+    }
+}
+
 struct Shell {
     data: NOTIFYICONDATAW,
+    icon: IconRegistration,
 }
 
 impl Shell {
     fn new(icon_path: &Path, title: &str) -> Result<Self> {
         unsafe {
             let module = GetModuleHandleW(null());
-            TASKBAR_CREATED.store(
-                RegisterWindowMessageW(windows_sys::w!("TaskbarCreated")),
-                Ordering::Relaxed,
-            );
+            let taskbar_created = RegisterWindowMessageW(windows_sys::w!("TaskbarCreated"));
+            TASKBAR_CREATED.store(taskbar_created, Ordering::Relaxed);
             if RegisterClassW(&WNDCLASSW {
                 hInstance: module,
                 lpszClassName: CLASS,
                 lpfnWndProc: Some(default_proc),
                 ..Default::default()
             }) == 0
+                && GetLastError() != ERROR_CLASS_ALREADY_EXISTS
             {
                 return Err(io::Error::last_os_error().into());
             }
@@ -501,17 +558,10 @@ impl Shell {
             if window.is_null() {
                 return Err(io::Error::last_os_error().into());
             }
-            let mut icon = LoadImageW(
-                null_mut(),
-                wide(icon_path).as_ptr(),
-                IMAGE_ICON,
-                0,
-                0,
-                LR_LOADFROMFILE | LR_DEFAULTSIZE,
-            );
-            if icon.is_null() {
-                icon = CopyIcon(LoadIconW(null_mut(), IDI_APPLICATION));
+            if taskbar_created != 0 {
+                ChangeWindowMessageFilterEx(window, taskbar_created, MSGFLT_ALLOW, null_mut());
             }
+            let icon = load_tray_icon(icon_path);
             let mut shell = Self {
                 data: NOTIFYICONDATAW {
                     cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -522,6 +572,7 @@ impl Shell {
                     hIcon: icon,
                     ..Default::default()
                 },
+                icon: IconRegistration::default(),
             };
             shell.set_tip(&format!("{title} — Starting"), false);
             shell.add_icon();
@@ -533,9 +584,17 @@ impl Shell {
         }
     }
 
-    fn add_icon(&self) {
-        if !self.data.hIcon.is_null() {
-            unsafe { Shell_NotifyIconW(NIM_ADD, &self.data) };
+    fn add_icon(&mut self) -> bool {
+        if self.data.hIcon.is_null() {
+            return self.icon.record_add(false);
+        }
+        let added = unsafe { Shell_NotifyIconW(NIM_ADD, &self.data) != 0 };
+        self.icon.record_add(added)
+    }
+
+    fn ensure_icon(&mut self) {
+        if self.icon.on_tick() {
+            self.add_icon();
         }
     }
 
@@ -544,8 +603,16 @@ impl Shell {
         for (target, unit) in self.data.szTip.iter_mut().take(127).zip(tip.encode_utf16()) {
             *target = unit;
         }
-        if update {
-            unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data) };
+        if !update {
+            return;
+        }
+        if self.icon.is_added() {
+            if unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data) } == 0 {
+                self.icon.on_modify_failed();
+                self.add_icon();
+            }
+        } else {
+            self.add_icon();
         }
     }
 
@@ -585,7 +652,9 @@ impl Drop for Shell {
     fn drop(&mut self) {
         unsafe {
             KillTimer(self.data.hWnd, TICK);
-            Shell_NotifyIconW(NIM_DELETE, &self.data);
+            if self.icon.is_added() {
+                Shell_NotifyIconW(NIM_DELETE, &self.data);
+            }
             if !self.data.hIcon.is_null() {
                 DestroyIcon(self.data.hIcon);
             }
@@ -638,19 +707,22 @@ pub fn run() -> Result<()> {
         let was_ready = host.port != 0;
         let event = match (message.message, message.lParam as u32) {
             (WM_TIMER, _) if message.wParam == TICK => {
-                if !host.tick()? {
+                if !host.tick(&mut shell)? {
                     break;
                 }
                 None
             }
-            (TRAY_INPUT, WM_LBUTTONUP) | (OPEN, _) => Some(Event::Open),
-            (TRAY_INPUT, WM_RBUTTONUP) => shell.menu(was_quitting),
+            (TRAY_INPUT, WM_LBUTTONUP) | (TRAY_INPUT, WM_LBUTTONDBLCLK) | (OPEN, _) => {
+                Some(Event::Open)
+            }
+            (TRAY_INPUT, WM_RBUTTONUP) | (TRAY_INPUT, WM_CONTEXTMENU) => shell.menu(was_quitting),
             (QUIT, _) => Some(Event::Quit),
             (TRAY_CLOSE_REJECTED, _) => {
                 host.close_rejected(message.wParam as u32)?;
                 None
             }
             (EXPLORER_RESTART, _) => {
+                shell.icon.on_explorer_restart();
                 shell.add_icon();
                 None
             }
@@ -664,7 +736,7 @@ pub fn run() -> Result<()> {
         };
         if let Some(event) = event {
             if matches!(event, Event::Open) {
-                host.reap_window()?;
+                host.reap_window(&mut shell)?;
             }
             host.event(event)?;
         }
@@ -682,9 +754,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_missing_tray_icon_does_not_block_startup() {
+    fn a_missing_tray_icon_falls_back_to_embedded_icon() {
         let directory = tempfile::tempdir().unwrap();
         let shell = Shell::new(&directory.path().join("missing.ico"), "Emc²").unwrap();
         assert!(!shell.data.hIcon.is_null());
+    }
+
+    #[test]
+    fn embedded_png_decodes_to_a_valid_hicon() {
+        let (width, height) = tray_icon_dimensions();
+        let icon = load_embedded_icon(EMBEDDED_ICON_PNG, width, height);
+        assert!(!icon.is_null());
+        unsafe { DestroyIcon(icon) };
     }
 }

@@ -1,0 +1,1 @@
+Windows GPUI system tray icon registration now retries when Explorer is busy, falls back to the embedded Emc² icon at small tray size, allows `TaskbarCreated` across UIPI, and exits cleanly on window close if no tray icon is available.
