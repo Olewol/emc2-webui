@@ -33,6 +33,12 @@ impl Group {
             .into_iter()
             .filter(move |section| section.group() == self)
     }
+
+    pub fn filtered_sections(self, query: &str) -> Vec<Section> {
+        self.sections()
+            .filter(|section| section.matches_filter(query))
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,6 +153,22 @@ impl Section {
             Self::About => "info",
         }
     }
+
+    pub fn matches_filter(self, query: &str) -> bool {
+        let query = query.trim();
+        if query.is_empty() {
+            return true;
+        }
+        let needle = query.to_lowercase();
+        self.label().to_lowercase().contains(&needle)
+            || self.description().to_lowercase().contains(&needle)
+    }
+
+    pub fn any_matches_filter(query: &str) -> bool {
+        Self::ALL
+            .into_iter()
+            .any(|section| section.matches_filter(query))
+    }
 }
 
 #[cfg(test)]
@@ -199,6 +221,34 @@ mod tests {
                 .map(|(_, sections)| sections.len())
                 .sum::<usize>(),
             14
+        );
+    }
+
+    #[test]
+    fn filter_matches_labels_and_descriptions_case_insensitively() {
+        assert!(Section::any_matches_filter(""));
+        assert!(Section::any_matches_filter("   "));
+        assert_eq!(Group::System.filtered_sections("").len(), 1);
+
+        // Label match (case-insensitive)
+        assert_eq!(
+            Group::Assistants.filtered_sections("AGENTS"),
+            vec![Section::Agents]
+        );
+        assert!(Group::System.filtered_sections("AGENTS").is_empty());
+
+        // Description match ("Tailscale" only appears in Phone access description)
+        assert_eq!(
+            Group::Connections.filtered_sections("tailscale"),
+            vec![Section::PhoneAccess]
+        );
+
+        // No matches
+        assert!(!Section::any_matches_filter("zzz-nonexistent-setting"));
+        assert!(
+            Group::ALL
+                .into_iter()
+                .all(|g| g.filtered_sections("zzz-nonexistent-setting").is_empty())
         );
     }
 }

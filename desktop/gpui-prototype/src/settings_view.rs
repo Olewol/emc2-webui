@@ -1,24 +1,90 @@
 //! Settings shell layout (left section rail + right section content router).
 
-use emc2_gpui_prototype::{
-    settings_sections::{Group, Section},
-    updates::{self, UpdateStatus},
-};
+use emc2_gpui_prototype::settings_sections::{Group, Section};
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, rgba};
 
 use crate::{
     Inbox,
+    settings::SettingsField,
     sidebar::rail_control,
     theme,
     ui::{
-        ActionKind, action_button as account_action, card as settings_card, icon_button,
-        keep_pointer_focus, setting_row, switch,
+        ActionKind, compact_button, icon_button, keep_pointer_focus,
     },
 };
 
 impl Inbox {
     pub(crate) fn settings_view(&self, section: Section, cx: &mut Context<Self>) -> Div {
         let palette = theme::palette();
+        let query = self.settings_pages.section_filter.clone();
+        let has_query = !query.trim().is_empty();
+        let filter_row = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().flex_1().min_w_0().child(self.settings_text_box(
+                "settings-filter-input",
+                SettingsField::SectionFilter,
+                &self.settings_pages.section_filter,
+                "Filter settings",
+                false,
+                false,
+                cx,
+            )))
+            .when(!self.settings_pages.section_filter.is_empty(), |row| {
+                row.child(
+                    compact_button("settings-filter-clear", "×", ActionKind::Ghost, true).on_click(
+                        cx.listener(|inbox, _, _, cx| {
+                            inbox.settings_pages.section_filter.clear();
+                            cx.notify();
+                        }),
+                    ),
+                )
+            });
+        let filtered_groups: Vec<Div> = Group::ALL
+            .into_iter()
+            .filter_map(|group| {
+                let items = group.filtered_sections(&query);
+                if items.is_empty() {
+                    return None;
+                }
+                Some(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .px_2()
+                                .pb_1()
+                                .text_size(px(theme::PREVIEW_SIZE))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette.muted))
+                                .child(group.label()),
+                        )
+                        .children(items.into_iter().map(|item| {
+                            keep_pointer_focus(rail_control(
+                                item.label(),
+                                item.icon(),
+                                item.label(),
+                            ))
+                            .tab_index(0)
+                            .border_1()
+                            .focus(theme::focus_ring)
+                            .when(item == section, |row| {
+                                row.bg(rgba(palette.nav_selected))
+                                    .text_color(rgb(palette.ink))
+                            })
+                            .on_click(cx.listener(
+                                move |inbox, _, _, cx| {
+                                    inbox.select_settings_section(item, cx);
+                                },
+                            ))
+                        })),
+                )
+            })
+            .collect();
+        let empty_filter = has_query && filtered_groups.is_empty();
         let rail = div()
             .id("settings-rail")
             .w(px(theme::SETTINGS_RAIL_WIDTH))
@@ -32,34 +98,17 @@ impl Inbox {
             .flex()
             .flex_col()
             .gap_4()
-            .children(Group::ALL.into_iter().map(|group| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .px_2()
-                            .pb_1()
-                            .text_size(px(theme::PREVIEW_SIZE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(palette.muted))
-                            .child(group.label()),
-                    )
-                    .children(group.sections().map(|item| {
-                        keep_pointer_focus(rail_control(item.label(), item.icon(), item.label()))
-                            .tab_index(0)
-                            .border_1()
-                            .focus(theme::focus_ring)
-                            .when(item == section, |row| {
-                                row.bg(rgba(palette.nav_selected))
-                                    .text_color(rgb(palette.ink))
-                            })
-                            .on_click(cx.listener(move |inbox, _, _, cx| {
-                                inbox.select_settings_section(item, cx);
-                            }))
-                    }))
-            }));
+            .child(filter_row)
+            .children(filtered_groups)
+            .when(empty_filter, |rail| {
+                rail.child(
+                    div()
+                        .px_2()
+                        .text_size(px(theme::PREVIEW_SIZE))
+                        .text_color(rgb(palette.muted))
+                        .child("No matching settings."),
+                )
+            });
         let can_back = self.settings_pages.can_go_back();
         let can_forward = self.settings_pages.can_go_forward();
         let top_bar = div()
@@ -147,15 +196,6 @@ impl Inbox {
     }
 
     fn settings_content(&self, section: Section, cx: &mut Context<Self>) -> Div {
-        let palette = theme::palette();
-        let accounts = self.rail_accounts();
-        let value = |text: String| {
-            div()
-                .flex_none()
-                .text_size(px(theme::LABEL_SIZE))
-                .text_color(rgb(palette.muted))
-                .child(text)
-        };
         let banner = self.settings_feedback_banner();
         let content = match section {
             Section::Templates => self.templates_section(cx),
@@ -171,100 +211,7 @@ impl Inbox {
             Section::Accounts => self.accounts_section(cx),
             Section::Privacy => self.privacy_section(cx),
             Section::Interaction => self.interaction_section(cx),
-            Section::About => {
-                let rows: Vec<gpui::AnyElement> = match section {
-                    Section::About => {
-                        let update_control = match &self.update_status {
-                            UpdateStatus::Available(update) => {
-                                let url = update.download_url.clone();
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        account_action(
-                                            "settings-download-update",
-                                            "Download",
-                                            &self.update_focus[0],
-                                            ActionKind::Primary,
-                                            true,
-                                        )
-                                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                                    )
-                                    .child(
-                                        account_action(
-                                            "settings-check-updates",
-                                            "Check again",
-                                            &self.update_focus[1],
-                                            ActionKind::Secondary,
-                                            true,
-                                        )
-                                        .on_click(
-                                            cx.listener(|inbox, _, _, cx| inbox.check_updates(cx)),
-                                        ),
-                                    )
-                                    .into_any_element()
-                            }
-                            _ => account_action(
-                                "settings-check-updates",
-                                "Check for updates",
-                                &self.update_focus[1],
-                                ActionKind::Secondary,
-                                !self.update_status.is_checking(),
-                            )
-                            .on_click(cx.listener(|inbox, _, _, cx| inbox.check_updates(cx)))
-                            .into_any_element(),
-                        };
-                        vec![
-                    setting_row(
-                        "Version",
-                        None,
-                        value(format!("Emc² {}", updates::app_version())),
-                    ),
-                    setting_row(
-                        "Updates",
-                        Some(self.update_status.description(self.update_channel).into()),
-                        update_control,
-                    ),
-                    setting_row(
-                        "Receive nightly updates",
-                        Some(
-                            "Nightlies can be less reliable and use the same local data. Back up first. Switching back to stable does not downgrade the app."
-                                .into(),
-                        ),
-                        switch(
-                            "settings-nightly-channel",
-                            self.update_channel.is_nightly(),
-                        )
-                        .on_click(cx.listener(|inbox, _, _, cx| inbox.toggle_update_channel(cx))),
-                    ),
-                    setting_row(
-                        "Storage",
-                        Some("Mail, accounts and settings stay encrypted on this computer.".into()),
-                        value(format!(
-                            "{} account{}",
-                            accounts.len(),
-                            if accounts.len() == 1 { "" } else { "s" }
-                        )),
-                    ),
-                ]
-                    }
-                    Section::Templates
-                    | Section::Inbox
-                    | Section::Sorting
-                    | Section::Reminders
-                    | Section::Branding
-                    | Section::Notifications
-                    | Section::Appearance
-                    | Section::Agents
-                    | Section::Connections
-                    | Section::PhoneAccess
-                    | Section::Accounts
-                    | Section::Privacy
-                    | Section::Interaction => unreachable!(),
-                };
-                div().flex().flex_col().gap_2().child(settings_card(rows))
-            }
+            Section::About => self.about_section(cx),
         };
         div()
             .flex()

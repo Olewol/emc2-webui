@@ -3,6 +3,7 @@
 mod accounts;
 mod agents;
 mod appearance;
+mod backup;
 mod compose;
 mod connections;
 mod inbox;
@@ -23,8 +24,9 @@ use emc2_gpui_prototype::{
     custom_themes::{MAX_THEME_FILE_BYTES, MAX_THEME_NAME_LEN, PaletteField},
     interaction::InteractionAction,
     mail::{
-        AgentGrant, AutoLabel, AutoLabelDefinition, AutoLabelMatch, AutoLabelPreview,
-        HistoryProgress, LogoSyncResult, McpSettings, PhoneAccessStatus, SavedView,
+        AgentAutomationSettings, AgentGrant, AgentProviderSettings, AutoLabel, AutoLabelDefinition,
+        AutoLabelMatch, AutoLabelPreview, BackupPreview, HistoryProgress, LogoSyncResult,
+        McpSettings, PhoneAccessStatus, SavedView,
     },
     settings_sections::Section,
 };
@@ -63,6 +65,7 @@ const JEV_PROVIDERS: [(&str, &str, &str); 3] = [
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum SettingsField {
+    SectionFilter,
     Signature(String),
     TemplateName,
     TemplateSubject,
@@ -77,6 +80,13 @@ pub(crate) enum SettingsField {
     ReminderDefaultTime,
     AgentName,
     AccountName,
+    AgentProviderBaseUrl(String),
+    AgentProviderModel(String),
+    AgentProviderApiKey(String),
+    AgentAutoInstruction(String),
+    AgentAutoDailyLimit(String),
+    BackupPassphrase,
+    BackupConfirmPassphrase,
     GoogleClientId,
     GoogleClientSecret,
     MicrosoftClientId,
@@ -103,6 +113,7 @@ impl SettingsField {
                 | Self::TemplateBody
                 | Self::ImportThemeJson
                 | Self::AutoLabelPrompt
+                | Self::AgentAutoInstruction(_)
         )
     }
 
@@ -111,12 +122,16 @@ impl SettingsField {
             Self::ImportThemeJson => MAX_THEME_FILE_BYTES,
             Self::TemplateBody => 50_000,
             Self::Signature(_) => 10_000,
+            Self::AgentProviderApiKey(_) => 4_096,
             Self::GoogleClientId
             | Self::GoogleClientSecret
             | Self::MicrosoftClientId
             | Self::MicrosoftClientSecret
             | Self::MicrosoftTenantId
-            | Self::JevApiKey => 2_000,
+            | Self::JevApiKey
+            | Self::AgentProviderBaseUrl(_)
+            | Self::AgentAutoInstruction(_) => 2_000,
+            Self::BackupPassphrase | Self::BackupConfirmPassphrase => 1_024,
             Self::AutoLabelPrompt => 1_000,
             Self::TemplateSubject => 998,
             Self::QuietStart | Self::QuietEnd => 5,
@@ -128,11 +143,73 @@ impl SettingsField {
             Self::PrivacyHiddenInput | Self::PrivacyVisibleInput => {
                 emc2_gpui_prototype::privacy::PRIVACY_WORD_LENGTH_MAX
             }
-            Self::TemplateName | Self::SavedViewRename | Self::AgentName | Self::AccountName => 80,
+            Self::AgentProviderModel(_) => 200,
+            Self::AgentName => 100,
+            Self::TemplateName | Self::SavedViewRename | Self::AccountName | Self::SectionFilter => {
+                80
+            }
             Self::CustomThemeName => MAX_THEME_NAME_LEN,
             Self::CustomThemeColor(_) => 7,
             Self::AutoLabelName => 60,
             Self::ReminderDefaultTime => 5,
+            Self::AgentAutoDailyLimit(_) => 4,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct GrantEditDraft {
+    pub id: String,
+    pub account_ids: BTreeSet<String>,
+    pub tools: BTreeSet<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct AgentProviderDraft {
+    pub loading: bool,
+    pub loaded: bool,
+    pub saved: Option<AgentProviderSettings>,
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub api_key: String,
+    pub model_open: bool,
+}
+
+impl Default for AgentProviderDraft {
+    fn default() -> Self {
+        Self {
+            loading: false,
+            loaded: false,
+            saved: None,
+            provider: "openai".to_owned(),
+            base_url: "https://api.openai.com/v1".to_owned(),
+            model: "gpt-4.1-mini".to_owned(),
+            api_key: String::new(),
+            model_open: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct AgentAutomationDraft {
+    pub loading: bool,
+    pub loaded: bool,
+    pub saved: Option<AgentAutomationSettings>,
+    pub scope: String,
+    pub instruction: String,
+    pub daily_limit: String,
+}
+
+impl Default for AgentAutomationDraft {
+    fn default() -> Self {
+        Self {
+            loading: false,
+            loaded: false,
+            saved: None,
+            scope: "important".to_owned(),
+            instruction: String::new(),
+            daily_limit: "20".to_owned(),
         }
     }
 }
@@ -247,6 +324,8 @@ pub(crate) struct SettingsState {
     // Settings navigation history
     pub history: Vec<Section>,
     pub history_index: usize,
+    // Settings rail filter
+    pub section_filter: String,
     // Accounts
     pub renaming_account: Option<AccountRename>,
     pub confirm_disconnect: Option<String>,
@@ -275,10 +354,35 @@ pub(crate) struct SettingsState {
     // AI & agents
     pub mcp: Option<McpSettings>,
     pub mcp_loading: bool,
+    pub mcp_open: bool,
+    pub mcp_open_seeded: bool,
     pub grants: Option<Vec<AgentGrant>>,
     pub grants_loading: bool,
+    pub add_agent_open: bool,
+    pub add_agent_open_seeded: bool,
+    pub add_agent_tools_open: bool,
     pub new_agent_name: String,
     pub new_agent_accounts: BTreeSet<String>,
+    pub new_agent_tools: BTreeSet<String>,
+    pub confirm_remove_grant: Option<String>,
+    pub open_grant_permissions: BTreeSet<String>,
+    pub editing_grant: Option<GrantEditDraft>,
+    pub open_grant_providers: BTreeSet<String>,
+    pub grant_providers: BTreeMap<String, AgentProviderDraft>,
+    pub grant_automations: BTreeMap<String, AgentAutomationDraft>,
+    pub open_grant_automation_options: BTreeSet<String>,
+    pub open_grant_opencode: BTreeSet<String>,
+    pub open_grant_opencode_manual: BTreeSet<String>,
+    pub revealed_grant_token: Option<String>,
+    // Encrypted workspace backup
+    pub backup_passphrase: String,
+    pub backup_confirm_passphrase: String,
+    pub backup_file: Option<String>,
+    pub backup_file_name: Option<String>,
+    pub backup_preview: Option<BackupPreview>,
+    pub backup_busy: bool,
+    pub backup_status: Option<String>,
+    pub backup_error: Option<String>,
     // Google & connections
     pub google_setup_open: bool,
     pub microsoft_setup_open: bool,
@@ -316,6 +420,7 @@ impl SettingsState {
             error: None,
             history: vec![Section::Accounts],
             history_index: 0,
+            section_filter: String::new(),
             renaming_account: None,
             confirm_disconnect: None,
             history_imports: BTreeMap::new(),
@@ -337,10 +442,34 @@ impl SettingsState {
             logos_about_open: false,
             mcp: None,
             mcp_loading: false,
+            mcp_open: false,
+            mcp_open_seeded: false,
             grants: None,
             grants_loading: false,
+            add_agent_open: false,
+            add_agent_open_seeded: false,
+            add_agent_tools_open: false,
             new_agent_name: String::new(),
             new_agent_accounts: BTreeSet::new(),
+            new_agent_tools: agents::default_agent_tools(),
+            confirm_remove_grant: None,
+            open_grant_permissions: BTreeSet::new(),
+            editing_grant: None,
+            open_grant_providers: BTreeSet::new(),
+            grant_providers: BTreeMap::new(),
+            grant_automations: BTreeMap::new(),
+            open_grant_automation_options: BTreeSet::new(),
+            open_grant_opencode: BTreeSet::new(),
+            open_grant_opencode_manual: BTreeSet::new(),
+            revealed_grant_token: None,
+            backup_passphrase: String::new(),
+            backup_confirm_passphrase: String::new(),
+            backup_file: None,
+            backup_file_name: None,
+            backup_preview: None,
+            backup_busy: false,
+            backup_status: None,
+            backup_error: None,
             google_setup_open: false,
             microsoft_setup_open: false,
             google_client_id: String::new(),
@@ -646,6 +775,7 @@ impl Inbox {
 
     fn settings_field_mut(&mut self, field: &SettingsField) -> Option<&mut String> {
         match field {
+            SettingsField::SectionFilter => Some(&mut self.settings_pages.section_filter),
             SettingsField::Signature(account_id) => Some(
                 self.settings_pages
                     .signature_drafts
@@ -709,6 +839,50 @@ impl Inbox {
                 Some(&mut self.settings_pages.reminder_time_draft)
             }
             SettingsField::AgentName => Some(&mut self.settings_pages.new_agent_name),
+            SettingsField::AgentProviderBaseUrl(id) => Some(
+                &mut self
+                    .settings_pages
+                    .grant_providers
+                    .entry(id.clone())
+                    .or_default()
+                    .base_url,
+            ),
+            SettingsField::AgentProviderModel(id) => Some(
+                &mut self
+                    .settings_pages
+                    .grant_providers
+                    .entry(id.clone())
+                    .or_default()
+                    .model,
+            ),
+            SettingsField::AgentProviderApiKey(id) => Some(
+                &mut self
+                    .settings_pages
+                    .grant_providers
+                    .entry(id.clone())
+                    .or_default()
+                    .api_key,
+            ),
+            SettingsField::AgentAutoInstruction(id) => Some(
+                &mut self
+                    .settings_pages
+                    .grant_automations
+                    .entry(id.clone())
+                    .or_default()
+                    .instruction,
+            ),
+            SettingsField::AgentAutoDailyLimit(id) => Some(
+                &mut self
+                    .settings_pages
+                    .grant_automations
+                    .entry(id.clone())
+                    .or_default()
+                    .daily_limit,
+            ),
+            SettingsField::BackupPassphrase => Some(&mut self.settings_pages.backup_passphrase),
+            SettingsField::BackupConfirmPassphrase => {
+                Some(&mut self.settings_pages.backup_confirm_passphrase)
+            }
             SettingsField::GoogleClientId => Some(&mut self.settings_pages.google_client_id),
             SettingsField::GoogleClientSecret => {
                 Some(&mut self.settings_pages.google_client_secret)
@@ -753,7 +927,7 @@ impl Inbox {
         }
     }
 
-    fn settings_text_box(
+    pub(crate) fn settings_text_box(
         &self,
         id: impl Into<ElementId>,
         field: SettingsField,
@@ -808,7 +982,14 @@ impl Inbox {
             .cursor_text()
             .tab_index(0)
             .focus(theme::focus_ring)
-            .on_click(cx.listener(move |inbox, _, _, cx| {
+            .on_click(cx.listener(move |inbox, _, window, cx| {
+                if inbox
+                    .account_fields
+                    .iter()
+                    .any(|account_field| account_field.is_focused(window))
+                {
+                    inbox.focus.focus(window);
+                }
                 inbox.settings_pages.active_field = Some(field.clone());
                 cx.notify();
             }))

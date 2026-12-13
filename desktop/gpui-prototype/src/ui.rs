@@ -142,7 +142,12 @@ pub(crate) fn action_button(
             palette.control_hover,
             theme::CONTROL_RADIUS,
         ),
-        ActionKind::Ghost => (None, palette.nav_ink, palette.selected, theme::CONTROL_RADIUS),
+        ActionKind::Ghost => (
+            None,
+            palette.nav_ink,
+            palette.selected,
+            theme::CONTROL_RADIUS,
+        ),
     };
     div()
         .id(id)
@@ -193,7 +198,12 @@ pub(crate) fn compact_button(
             palette.control_hover,
             theme::CONTROL_RADIUS,
         ),
-        ActionKind::Ghost => (None, palette.nav_ink, palette.selected, theme::CONTROL_RADIUS),
+        ActionKind::Ghost => (
+            None,
+            palette.nav_ink,
+            palette.selected,
+            theme::CONTROL_RADIUS,
+        ),
     };
     div()
         .id(id.into())
@@ -379,16 +389,11 @@ pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
         .border_1()
         .border_color(gpui::transparent_black())
         .focus(theme::focus_ring)
-        .child(
-            div()
-                .size(px(14.))
-                .rounded_full()
-                .bg(rgb(if on {
-                    palette.primary_ink
-                } else {
-                    palette.pane
-                })),
-        )
+        .child(div().size(px(14.)).rounded_full().bg(rgb(if on {
+            palette.primary_ink
+        } else {
+            palette.pane
+        })))
 }
 
 /// Container for mutually exclusive segmented options (Settings and work pages).

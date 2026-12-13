@@ -332,6 +332,109 @@ pub struct AgentGrant {
     pub token: Option<String>,
 }
 
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProviderSettings {
+    pub provider: String,
+    #[serde(rename = "baseURL", default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub has_key: bool,
+    #[serde(default)]
+    pub revision: String,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAutomationSettings {
+    #[serde(default)]
+    pub agent_id: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(default)]
+    pub instruction: String,
+    #[serde(default)]
+    pub daily_limit: u32,
+    #[serde(default)]
+    pub revision: String,
+    #[serde(default)]
+    pub day: Option<String>,
+    #[serde(default)]
+    pub count: Option<u32>,
+    #[serde(default)]
+    pub last_run_at: Option<u64>,
+    #[serde(default)]
+    pub last_result: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AgentAutomationScanResult {
+    #[serde(default)]
+    pub queued: usize,
+}
+
+pub const BACKUP_MAX_BYTES: usize = 128 * 1024 * 1024;
+const BACKUP_RESPONSE_LIMIT: usize = 132 * 1024 * 1024;
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct BackupExportResult {
+    pub file: String,
+}
+
+#[derive(Deserialize, Clone, Default, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupManifest {
+    #[serde(default)]
+    pub format_version: u32,
+    #[serde(default)]
+    pub app_version: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub counts: BTreeMap<String, usize>,
+}
+
+#[derive(Deserialize, Clone, Default, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupInboxSkipped {
+    #[serde(default)]
+    pub account: usize,
+    #[serde(default)]
+    pub message: usize,
+    #[serde(default)]
+    pub local: usize,
+    #[serde(default)]
+    pub limit: usize,
+    #[serde(default)]
+    pub filter: usize,
+}
+
+impl BackupInboxSkipped {
+    pub fn any(&self) -> bool {
+        self.account > 0 || self.message > 0 || self.local > 0 || self.limit > 0 || self.filter > 0
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPreview {
+    pub manifest: BackupManifest,
+    #[serde(default)]
+    pub added: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub skipped: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub missing_accounts: usize,
+    #[serde(default)]
+    pub inbox_skipped: BackupInboxSkipped,
+    #[serde(default)]
+    pub preview_token: String,
+}
+
 #[derive(Deserialize, Clone, Default, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PhoneAccessStatus {
@@ -1283,12 +1386,33 @@ impl MailApi {
         csrf: &str,
         name: &str,
         account_ids: &[String],
+        tools: &[String],
     ) -> Result<AgentGrant> {
         self.write(
             "POST",
             "agent/grants",
             csrf,
-            &serde_json::json!({ "name": name, "accountIds": account_ids }),
+            &serde_json::json!({
+                "name": name,
+                "accountIds": account_ids,
+                "tools": tools,
+            }),
+        )
+    }
+
+    pub fn update_agent_grant(
+        &self,
+        csrf: &str,
+        id: &str,
+        account_ids: &[String],
+        tools: &[String],
+    ) -> Result<AgentGrant> {
+        let route = format!("agent/grants/{}", segment(id)?);
+        self.write(
+            "PATCH",
+            &route,
+            csrf,
+            &serde_json::json!({ "accountIds": account_ids, "tools": tools }),
         )
     }
 
@@ -1301,6 +1425,133 @@ impl MailApi {
 
     pub fn oauth_redirect_uri(&self, provider: &str) -> String {
         format!("http://127.0.0.1:{}/api/oauth/{provider}/callback", self.port)
+    }
+
+    pub fn agent_provider(&self, id: &str) -> Result<Option<AgentProviderSettings>> {
+        let route = format!("agent/grants/{}/provider", segment(id)?);
+        self.get(&route, &[])
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_agent_provider(
+        &self,
+        csrf: &str,
+        id: &str,
+        provider: &str,
+        base_url: Option<&str>,
+        model: &str,
+        api_key: Option<&str>,
+        revision: Option<&str>,
+    ) -> Result<AgentProviderSettings> {
+        let route = format!("agent/grants/{}/provider", segment(id)?);
+        let mut body = serde_json::Map::new();
+        body.insert("provider".into(), provider.into());
+        if let Some(url) = base_url {
+            body.insert("baseURL".into(), url.into());
+        }
+        body.insert("model".into(), model.into());
+        if let Some(key) = api_key.filter(|k| !k.is_empty()) {
+            body.insert("apiKey".into(), key.into());
+        }
+        body.insert(
+            "revision".into(),
+            revision.map_or(serde_json::Value::Null, Into::into),
+        );
+        self.write("PUT", &route, csrf, &serde_json::Value::Object(body))
+    }
+
+    pub fn delete_agent_provider(&self, csrf: &str, id: &str, revision: &str) -> Result<()> {
+        let route = format!("agent/grants/{}/provider", segment(id)?);
+        let _: serde::de::IgnoredAny = self.write(
+            "DELETE",
+            &route,
+            csrf,
+            &serde_json::json!({ "revision": revision }),
+        )?;
+        Ok(())
+    }
+
+    pub fn agent_automation(&self, id: &str) -> Result<Option<AgentAutomationSettings>> {
+        let route = format!("agent/grants/{}/automation", segment(id)?);
+        self.get(&route, &[])
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_agent_automation(
+        &self,
+        csrf: &str,
+        id: &str,
+        enabled: bool,
+        scope: &str,
+        instruction: &str,
+        daily_limit: u32,
+        revision: Option<&str>,
+    ) -> Result<AgentAutomationSettings> {
+        let route = format!("agent/grants/{}/automation", segment(id)?);
+        self.write(
+            "PUT",
+            &route,
+            csrf,
+            &serde_json::json!({
+                "enabled": enabled,
+                "scope": scope,
+                "instruction": instruction,
+                "dailyLimit": daily_limit,
+                "revision": revision,
+            }),
+        )
+    }
+
+    pub fn scan_agent_automation(&self, csrf: &str, id: &str) -> Result<AgentAutomationScanResult> {
+        let route = format!("agent/grants/{}/automation/scan", segment(id)?);
+        self.write("POST", &route, csrf, &serde_json::json!({}))
+    }
+
+    pub fn export_workspace_backup(
+        &self,
+        csrf: &str,
+        passphrase: &str,
+    ) -> Result<BackupExportResult> {
+        self.write_with_limit(
+            "POST",
+            "workspace-backup/export",
+            csrf,
+            &serde_json::json!({ "passphrase": passphrase }),
+            BACKUP_RESPONSE_LIMIT,
+        )
+    }
+
+    pub fn preview_workspace_backup(
+        &self,
+        csrf: &str,
+        file: &str,
+        passphrase: &str,
+    ) -> Result<BackupPreview> {
+        self.write(
+            "POST",
+            "workspace-backup/preview",
+            csrf,
+            &serde_json::json!({ "file": file, "passphrase": passphrase }),
+        )
+    }
+
+    pub fn import_workspace_backup(
+        &self,
+        csrf: &str,
+        file: &str,
+        passphrase: &str,
+        preview_token: &str,
+    ) -> Result<BackupPreview> {
+        self.write(
+            "POST",
+            "workspace-backup/import",
+            csrf,
+            &serde_json::json!({
+                "file": file,
+                "passphrase": passphrase,
+                "previewToken": preview_token,
+            }),
+        )
     }
 
     pub fn save_config(
@@ -1483,6 +1734,17 @@ impl MailApi {
         csrf: &str,
         body: &impl Serialize,
     ) -> Result<T> {
+        self.write_with_limit(method, route, csrf, body, 2 * 1024 * 1024)
+    }
+
+    fn write_with_limit<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        route: &str,
+        csrf: &str,
+        body: &impl Serialize,
+        limit: usize,
+    ) -> Result<T> {
         let client = ureq::Agent::config_builder()
             .proxy(None)
             .max_redirects(0)
@@ -1516,7 +1778,7 @@ impl MailApi {
         Ok(response
             .body_mut()
             .with_config()
-            .limit(2 * 1024 * 1024)
+            .limit(limit as u64)
             .read_json()?)
     }
 
@@ -2478,5 +2740,58 @@ mod tests {
                 "POST /api/auto-label-runs/run-1/undo HTTP/1.1",
             ]
         );
+
+        let provider: super::AgentProviderSettings = serde_json::from_value(serde_json::json!({
+            "provider": "openai",
+            "baseURL": "https://api.openai.com/v1",
+            "model": "gpt-4.1-mini",
+            "hasKey": true,
+            "revision": "rev-1"
+        }))
+        .unwrap();
+        assert_eq!(provider.provider, "openai");
+        assert_eq!(provider.base_url, "https://api.openai.com/v1");
+        assert_eq!(provider.model, "gpt-4.1-mini");
+        assert!(provider.has_key);
+        assert_eq!(provider.revision, "rev-1");
+
+        let automation: super::AgentAutomationSettings =
+            serde_json::from_value(serde_json::json!({
+                "agentId": "ag-1",
+                "enabled": true,
+                "scope": "important",
+                "instruction": "Keep replies brief.",
+                "dailyLimit": 20,
+                "revision": "rev-2",
+                "count": 3
+            }))
+            .unwrap();
+        assert_eq!(automation.agent_id, "ag-1");
+        assert!(automation.enabled);
+        assert_eq!(automation.scope, "important");
+        assert_eq!(automation.daily_limit, 20);
+        assert_eq!(automation.count, Some(3));
+
+        let preview: super::BackupPreview = serde_json::from_value(serde_json::json!({
+            "manifest": {
+                "formatVersion": 1,
+                "appVersion": "0.5.2",
+                "createdAt": "2026-12-13T10:00:00Z",
+                "counts": { "commitment": 4, "rule": 2 }
+            },
+            "added": { "commitment": 3, "rule": 2 },
+            "skipped": { "commitment": 1, "rule": 0 },
+            "missingAccounts": 0,
+            "inboxSkipped": { "account": 0, "message": 1, "local": 0, "limit": 0, "filter": 0 },
+            "previewToken": "tok-abc"
+        }))
+        .unwrap();
+        assert_eq!(preview.manifest.app_version, "0.5.2");
+        assert_eq!(preview.manifest.counts.get("commitment"), Some(&4));
+        assert_eq!(preview.added.get("commitment"), Some(&3));
+        assert_eq!(preview.skipped.get("commitment"), Some(&1));
+        assert!(preview.inbox_skipped.any());
+        assert_eq!(preview.inbox_skipped.message, 1);
+        assert_eq!(preview.preview_token, "tok-abc");
     }
 }
