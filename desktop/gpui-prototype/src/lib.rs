@@ -5,6 +5,7 @@ pub mod compose_text;
 pub mod custom_themes;
 pub mod mail;
 pub mod mail_date;
+pub mod notification_policy;
 pub mod preview;
 #[cfg(windows)]
 pub mod profile_access;

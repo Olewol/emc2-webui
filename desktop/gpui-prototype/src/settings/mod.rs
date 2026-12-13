@@ -73,6 +73,11 @@ pub(crate) enum SettingsField {
     CustomThemeName,
     CustomThemeColor(PaletteField),
     ImportThemeJson,
+    QuietStart,
+    QuietEnd,
+    QuietTimeZone,
+    NotificationSender,
+    NotificationConversation,
 }
 
 impl SettingsField {
@@ -90,6 +95,10 @@ impl SettingsField {
             Self::Signature(_) => 10_000,
             Self::GoogleClientId | Self::GoogleClientSecret | Self::JevApiKey => 2_000,
             Self::TemplateSubject => 998,
+            Self::QuietStart | Self::QuietEnd => 5,
+            Self::QuietTimeZone => 100,
+            Self::NotificationSender => 254,
+            Self::NotificationConversation => 200,
             Self::RuleInstruction => 500,
             Self::RuleSender => 320,
             Self::TemplateName | Self::SavedViewRename | Self::AgentName | Self::AccountName => 80,
@@ -192,6 +201,8 @@ pub(crate) struct SettingsState {
     pub phone_loading: bool,
     // Custom theme editor / import / delete dialog
     pub theme_dialog: Option<theme_editor::ThemeDialog>,
+    // Notifications
+    pub notifications: notifications::NotificationSettings,
 }
 
 impl SettingsState {
@@ -231,6 +242,7 @@ impl SettingsState {
             phone_access: None,
             phone_loading: false,
             theme_dialog: None,
+            notifications: notifications::NotificationSettings::default(),
         }
     }
 
@@ -258,7 +270,6 @@ fn mask_secret(value: &str) -> String {
         "•".repeat(count.min(24))
     }
 }
-
 
 impl Inbox {
     pub(crate) fn select_settings_section(&mut self, section: Section, cx: &mut Context<Self>) {
@@ -355,6 +366,9 @@ impl Inbox {
             }
             Section::PhoneAccess => {
                 self.fetch_phone_access(cx);
+            }
+            Section::Notifications => {
+                self.load_notification_settings(cx);
             }
             _ => {}
         }
@@ -489,6 +503,15 @@ impl Inbox {
                 Some(theme_editor::ThemeDialog::Import(import)) => Some(&mut import.json),
                 _ => None,
             },
+            SettingsField::QuietStart => Some(&mut self.settings_pages.notifications.quiet_start),
+            SettingsField::QuietEnd => Some(&mut self.settings_pages.notifications.quiet_end),
+            SettingsField::QuietTimeZone => Some(&mut self.settings_pages.notifications.quiet_zone),
+            SettingsField::NotificationSender => {
+                Some(&mut self.settings_pages.notifications.sender)
+            }
+            SettingsField::NotificationConversation => {
+                Some(&mut self.settings_pages.notifications.conversation)
+            }
         }
     }
 
@@ -557,7 +580,6 @@ impl Inbox {
     fn csrf(&self) -> Option<String> {
         self.snapshot.as_ref().map(|s| s.csrf.clone())
     }
-
 
     pub(crate) fn settings_feedback_banner(&self) -> Option<Div> {
         if let Some(err) = self.settings_pages.error.as_ref() {
