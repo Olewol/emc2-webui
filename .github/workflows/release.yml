@@ -7,15 +7,16 @@ name: Build installers and release
 # Pipeline shape:
 #   1. Preflight        — validates tag/version, resolves nightly eligibility,
 #                         and runs checksum-verified actionlint.
-#   2. Parallel stage   — runs sharded JS tests + icon checks side by side with
-#                         all four native installer builds (Linux, Windows,
-#                         macOS arm64, macOS x64), each with Rust build caching.
+#   2. Parallel stage   — runs script/icon checks and native Rust test suites
+#                         side by side with all four native installer builds
+#                         (Linux, Windows, macOS arm64, macOS x64), each with
+#                         Rust build caching.
 #   3. Publish release  — validates all artifacts, generates checksums and
 #                         CHANGELOG notes, creates the tag, and publishes.
 #
 # Every job runs on GitHub-hosted runners; Windows and macOS are billed at 2x
-# and 10x the Linux minute rate. JS tests run once on Linux (sharded); platform
-# jobs only build, startup-check and package.
+# and 10x the Linux minute rate. Script and Rust tests run once on Linux in
+# parallel with platform jobs, which only build, startup-check and package.
 on:
   push:
     branches: [main]
@@ -143,6 +144,66 @@ jobs:
       - name: Run ${{ matrix.suite }}
         run: ${{ matrix.command }}
 
+  test-rust-server:
+    name: Release tests (Rust mail service)
+    needs: checks
+    if: github.event_name != 'schedule' && !inputs.nightly || needs.checks.outputs.nightly_version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUST_TARGET: x86_64-unknown-linux-gnu
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Setup Rust & build cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
+          target: ${{ env.RUST_TARGET }}
+          workspaces: server-rs
+          cache-key-suffix: ci-server-rs
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+      - name: Test Rust mail service
+        run: cargo test --locked --manifest-path server-rs/Cargo.toml -j 4
+
+  test-gpui:
+    name: Release tests (GPUI Linux)
+    needs: checks
+    if: github.event_name != 'schedule' && !inputs.nightly || needs.checks.outputs.nightly_version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUST_TARGET: x86_64-unknown-linux-gnu
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Install GPUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config libfontconfig1-dev libfreetype-dev \
+            libssl-dev libwayland-dev libx11-dev libxcb1-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev
+      - name: Setup Rust & build cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
+          target: ${{ env.RUST_TARGET }}
+          workspaces: desktop/gpui-prototype
+          cache-key-suffix: ci-gpui-linux
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+      - name: Test GPUI desktop app
+        run: cargo test --locked --manifest-path desktop/gpui-prototype/Cargo.toml -j 4
+
   linux:
     needs: checks
     if: always() && needs.checks.result != 'skipped' && (needs.checks.result != 'success' || github.event_name != 'schedule' && !inputs.nightly || needs.checks.outputs.nightly_version != '')
@@ -152,6 +213,7 @@ jobs:
     env:
       RUST_TARGET: x86_64-unknown-linux-gnu
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_INCREMENTAL: "0"
     steps:
       - name: Require successful checks
         if: needs.checks.result != 'success'
@@ -176,7 +238,7 @@ jobs:
       - name: Install GPUI build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake pkg-config libfontconfig1-dev libfreetype-dev \
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config libfontconfig1-dev libfreetype-dev \
             libssl-dev libwayland-dev libx11-dev libxcb1-dev libxcb-xfixes0-dev \
             libxkbcommon-dev libxkbcommon-x11-dev
       - name: Setup Rust & build cache
@@ -188,12 +250,11 @@ jobs:
             desktop/gpui-prototype -> ../../target
             server-rs -> ../target
           cache-key-suffix: linux-x64
-      - name: Test GPUI and Rust mail service, and build native binaries
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+      - name: Build native binaries
         run: |
-          cargo test --release --locked --target "$RUST_TARGET" --manifest-path server-rs/Cargo.toml -j 4
-          cargo test --release --locked --target "$RUST_TARGET" --manifest-path desktop/gpui-prototype/Cargo.toml -j 4
           cargo build --release --locked --target "$RUST_TARGET" --manifest-path desktop/gpui-prototype/Cargo.toml --bin emc2-gpui-prototype -j 4
-          cargo build --release --locked --target "$RUST_TARGET" --manifest-path server-rs/Cargo.toml -j 4
+          cargo build --release --locked --target "$RUST_TARGET" --manifest-path server-rs/Cargo.toml --bin emc2-mail-service -j 4
       - name: Create GPUI AppImage
         run: |
           tool="$RUNNER_TEMP/appimagetool"
@@ -234,6 +295,7 @@ jobs:
       PLATFORM: windows-x64
       RUST_TARGET: x86_64-pc-windows-msvc
       EMC2_CARGO_JOBS: "4"
+      CARGO_INCREMENTAL: "0"
       ARTIFACT: |
         release/*.exe
         release/latest.yml
@@ -247,6 +309,8 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           fetch-depth: 0
+      - name: Exclude build directories from Windows Defender
+        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, "$env:USERPROFILE\.cargo", $env:RUNNER_TEMP -ErrorAction SilentlyContinue
       - name: Setup Node & dependencies
         uses: ./.github/actions/setup-node
       - name: Setup Rust & build cache
@@ -258,6 +322,7 @@ jobs:
             server-rs
             desktop/gpui-prototype
           cache-key-suffix: windows-x64
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
       - name: Set build version
         env:
           EMC2_BUILD_REF: ${{ (github.event_name == 'push' || env.RELEASE_CHANNEL == 'nightly') && github.sha || github.ref }}
@@ -297,6 +362,7 @@ jobs:
     env:
       PLATFORM: macos-arm64
       RUST_TARGET: aarch64-apple-darwin
+      CARGO_INCREMENTAL: "0"
       ARTIFACT: release/*-mac-arm64-gpui.dmg
     steps: &macos-gpui-steps
       - name: Checkout
@@ -319,6 +385,7 @@ jobs:
             server-rs
             desktop/gpui-prototype
           cache-key-suffix: ${{ env.PLATFORM }}
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
       - name: Set build version
         env:
           EMC2_BUILD_REF: ${{ (github.event_name == 'push' || env.RELEASE_CHANNEL == 'nightly') && github.sha || github.ref }}
@@ -356,6 +423,7 @@ jobs:
     env:
       PLATFORM: macos-x64
       RUST_TARGET: x86_64-apple-darwin
+      CARGO_INCREMENTAL: "0"
       ARTIFACT: release/*-mac-x64-gpui.dmg
     steps: *macos-gpui-steps
 
@@ -363,7 +431,7 @@ jobs:
   publish:
     name: Publish release
     if: github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v') || needs.checks.outputs.nightly_version != ''
-    needs: [checks, release-tests, linux, windows, macos-arm64, macos-x64]
+    needs: [checks, release-tests, test-rust-server, test-gpui, linux, windows, macos-arm64, macos-x64]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

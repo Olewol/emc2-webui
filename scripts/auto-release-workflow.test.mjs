@@ -27,6 +27,7 @@ test("only the budgeted CI and unified release workflows remain", () => {
   assert.match(ci, /name: Test \(Rust mail service\)[\s\S]*cargo test --locked --manifest-path server-rs\/Cargo\.toml -j 4/);
   assert.match(ci, /name: Test \(GPUI Linux\)[\s\S]*cargo test --locked --manifest-path desktop\/gpui-prototype\/Cargo\.toml -j 4/);
   assert.match(ci, /name: Test \(GPUI Windows\)[\s\S]*cargo test --locked --manifest-path desktop\/gpui-prototype\/Cargo\.toml -j 4/);
+  assert.match(ci, /save-if: \$\{\{ github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository \}\}/);
   const windows = ci.split("\n  windows:\n")[1].split("\n  test-rust-server:\n")[0];
   assert.match(windows, /needs: plan\n    if: needs\.plan\.outputs\.ok == 'true' && needs\.plan\.outputs\.test_windows == 'true'\n    runs-on: windows-latest\n    timeout-minutes: 15\n/);
   assert.match(windows, /run: node --test --test-concurrency=1 --test-timeout=120000 scripts\/auto-release-workflow\.test\.mjs scripts\/package-gpui-windows\.test\.mjs\n/);
@@ -155,12 +156,20 @@ test("Linux packages only the native x64 AppImage while release tests run in par
   assert.match(releaseTests, /needs: checks/);
   assert.match(releaseTests, /npm run check:icons && npm test/);
   assert.doesNotMatch(releaseTests, /legacy\/electron/);
+  const releaseRustServer = job("test-rust-server");
+  assert.match(releaseRustServer, /needs: checks/);
+  assert.match(releaseRustServer, /cache-key-suffix: ci-server-rs/);
+  assert.match(releaseRustServer, /cargo test --locked --manifest-path server-rs\/Cargo\.toml -j 4/);
+  const releaseGpuiLinux = job("test-gpui");
+  assert.match(releaseGpuiLinux, /needs: checks/);
+  assert.match(releaseGpuiLinux, /cache-key-suffix: ci-gpui-linux/);
+  assert.match(releaseGpuiLinux, /cargo test --locked --manifest-path desktop\/gpui-prototype\/Cargo\.toml -j 4/);
   const linux = job("linux");
   assert.match(linux, /runs-on: ubuntu-22\.04/);
   assert.match(linux, /actions\/checkout@[^\n]+\n        with:\n          persist-credentials: false\n          ref: \$\{\{ github\.sha \}\}/);
   assert.match(linux, /EMC2_RELEASE_VERSION: \$\{\{ needs\.checks\.outputs\.version \}\}/);
   assert.match(linux, /run: node scripts\/set-build-version\.mjs/);
-  assert.match(linux, /uses: \.\/\.github\/actions\/setup-rust[\s\S]*cargo test --release --locked --target "\$RUST_TARGET" --manifest-path server-rs\/Cargo\.toml[\s\S]*cargo test --release --locked --target "\$RUST_TARGET" --manifest-path desktop\/gpui-prototype\/Cargo\.toml[\s\S]*cargo build --release --locked --target "\$RUST_TARGET" --manifest-path server-rs\/Cargo\.toml/);
+  assert.match(linux, /uses: \.\/\.github\/actions\/setup-rust[\s\S]*cargo build --release --locked --target "\$RUST_TARGET" --manifest-path desktop\/gpui-prototype\/Cargo\.toml --bin emc2-gpui-prototype -j 4[\s\S]*cargo build --release --locked --target "\$RUST_TARGET" --manifest-path server-rs\/Cargo\.toml --bin emc2-mail-service -j 4/);
   assert.match(linux, /appimagetool-x86_64\.AppImage[\s\S]*sha256sum --check --strict[\s\S]*bash scripts\/package-gpui-linux\.sh/);
   assert.match(linux, /--check-startup --user-data-dir "\$RUNNER_TEMP\/emc2-gpui-check"[\s\S]*name: installer-linux-x64\n          path: release\/\*\.AppImage/);
   assert.doesNotMatch(linux, /electron-builder|latest-linux\.yml|check-release-assets\.ts/);
@@ -222,7 +231,7 @@ test("publication needs all four successful builds and validates artifacts befor
   const builds = workflow.slice(0, workflow.indexOf("\n  publish:"));
   assert.match(builds, /permissions:\n  contents: read/);
   assert.doesNotMatch(builds, /contents: write/);
-  assert.match(publish, /needs: \[checks, release-tests, linux, windows, macos-arm64, macos-x64\]/);
+  assert.match(publish, /needs: \[checks, release-tests, test-rust-server, test-gpui, linux, windows, macos-arm64, macos-x64\]/);
   assert.match(publish, /if: github.event_name == 'push' \|\| startsWith\(github.ref, 'refs\/tags\/v'\) \|\| needs.checks.outputs.nightly_version != ''/);
   assert.doesNotMatch(publish, /always\(|continue-on-error/);
   assert.match(publish, /permissions:\n      contents: write/);
