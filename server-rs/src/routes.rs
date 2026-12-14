@@ -9,6 +9,7 @@ use crate::providers;
 
 pub fn api(route: &mut Router) {
     route.get("/api/csrf", csrf);
+    crate::http::web_auth::routes(route);
     crate::http::desktop::routes(route);
     crate::contacts::routes(route);
     crate::calendar::routes(route);

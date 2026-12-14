@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-gpui.mjs",
+    "build:web": "tsc --noEmit && vite build --config legacy/electron/vite.config.ts && node scripts/build-browser.mjs",
+    "dev:web": "vite --config legacy/electron/vite.config.ts --host 127.0.0.1",
     "icons": "node scripts/brand-icons.mjs",
     "check:icons": "node scripts/brand-icons.mjs --check",
     "test": "node --test --test-concurrency=1 --test-timeout=120000 scripts/*.test.mjs",
@@ -13,9 +15,28 @@
     "package:gpui": "node scripts/package-gpui-windows.mjs",
     "cli": "node scripts/emc2.mjs"
   },
+  "dependencies": {
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource/instrument-serif": "5.3.0",
+    "@katagami/fonts": "1.9.1",
+    "@simplewebauthn/browser": "14.0.0",
+    "htmlparser2": "^12.0.0",
+    "nodemailer": "^10.6.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
     "sharp": "0.35.5",
-    "tsx": "^4.20.0"
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.8"
   },
   "description": "A keyboard-driven desktop inbox for all your email accounts.",
   "author": "Screen",

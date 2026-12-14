@@ -1,0 +1,108 @@
+import type { MailLocation } from "./navigation";
+import { providerNames, type Account, type GmailLabel, type RendererMail as Mail } from "../shared/types";
+import { inboxTab, type InboxTab } from "../shared/inbox-tabs";
+import { compileMailSearch } from "./mail-search";
+import type { AutoLabel } from "../shared/auto-labels";
+
+export type MailLabel = GmailLabel | AutoLabel;
+
+export function accountLabel(account: Account, index: number, privacy: boolean, accounts: readonly Account[] = []) {
+  // Custom labels can be personal names; hidden mode never shows them.
+  if (privacy) return `Account ${index + 1} · ${providerNames[account.provider]}`;
+  const name = account.name?.trim();
+  // Address-only imported names otherwise collapse to identical privacy bars.
+  if (!name) return account.email;
+  const duplicates = accounts.filter(other => other.name?.trim() === name);
+  return duplicates.length > 1 ? `${name} · ${index + 1}` : name;
+}
+
+export function textSizeShortcut(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "metaKey">) {
+  if (event.ctrlKey === event.metaKey || event.altKey) return null;
+  if (["+", "=", "Add"].includes(event.key) || event.code === "NumpadAdd") return 1;
+  if (["-", "Subtract"].includes(event.key) || event.code === "NumpadSubtract") return -1;
+  if (event.key === "0") return 0;
+  return null;
+}
+
+/** Auto Labels are local to Emc² and use a separate identity from provider labels. */
+export function labelFilterKey(label: MailLabel) {
+  return "match" in label ? `auto:${label.id}` : `${label.accountId}:${label.id}`;
+}
+
+/** Apply either kind of label filter within its owning account. */
+export function matchesLabel(mail: Mail, label?: MailLabel) {
+  if (!label) return true;
+  if (mail.accountId !== label.accountId) return false;
+  return "match" in label ? !!mail.autoLabels?.some(match => match.id === label.id) : !!mail.labelIds?.includes(label.id);
+}
+
+/** Keep unread Primary and high-priority Primary visible until resolved. */
+export function needsAttention(mail: Mail, tab: InboxTab) {
+  return tab === "primary" && (mail.unread || mail.relevance === 3 || !!mail.pinned || mail.inboxTabOverride === "primary");
+}
+
+export function customLabels(mail: Mail, labels: GmailLabel[]) {
+  return labels.filter((label) => label.accountId === mail.accountId && label.type === "user");
+}
+
+export function selectedMail<T extends Mail>(messages: T[], filtered: T[], id: string | null, opened: boolean) {
+  return opened && id ? messages.find((mail) => mail.id === id)
+    : filtered.find((mail) => mail.id === id) || filtered[0];
+}
+
+// Explicit read and read-on-open share pending requests; the server orders them after sync.
+export async function markMailRead(mail: Mail, pending: Set<string>, update: () => Promise<unknown>) {
+  if (!mail.unread || pending.has(mail.id)) return;
+  pending.add(mail.id);
+  try {
+    await update();
+  } finally {
+    pending.delete(mail.id);
+  }
+}
+
+// Search spans every Inbox tab; otherwise Inbox shows the chosen tab only.
+export function filterMail<T extends Mail>(messages: T[], location: Pick<MailLocation,
+  "view" | "tab" | "accountFilter" | "query" | "readFilter" | "relevanceFilter" | "sort"> & Partial<Pick<MailLocation, "folder">>,
+  label?: MailLabel, now = Date.now(), readerId?: string, tabOf: (mail: Mail) => InboxTab = (mail) => "inboxTab" in mail ? mail.inboxTab : inboxTab(mail),
+  matchesSearch?: (mail: Mail) => boolean) {
+  const query = location.query.trim();
+  const compiled = matchesSearch ? undefined : compileMailSearch(location.query);
+  const matches = matchesSearch ?? ((mail: Mail) => !query || "body" in mail && compiled!.matches(mail));
+  return messages.filter((mail) => {
+    // The open reader stays an ordering anchor after read-on-open removes it from the list.
+    if (mail.id === readerId) return true;
+    if (location.accountFilter !== "all" && mail.accountId !== location.accountFilter) return false;
+    if (!matchesLabel(mail, label)) return false;
+    if (location.readFilter === "unread" && !mail.unread) return false;
+    if (location.relevanceFilter !== "all" && mail.relevance !== Number(location.relevanceFilter)) return false;
+    const snoozed = mail.snoozedUntil !== null && mail.snoozedUntil > now;
+    // A folder lists the cached mail bound to that folder path of the filtered account.
+    if (location.folder) { if (mail.direction === "sent" || mail.mailbox?.path !== location.folder) return false; }
+    else if (location.view === "sent") { if (mail.direction !== "sent") return false; }
+    else if (location.view !== "all") {
+      if (mail.direction === "sent") return false;
+      if (location.view === "archive" ? !mail.archived : location.view === "handled" ? mail.archived || snoozed || !mail.handled : location.view === "snoozed"
+        ? mail.archived || !snoozed : mail.archived || snoozed || !!mail.handled) return false;
+      if (location.view === "attention" && !needsAttention(mail, tabOf(mail))) return false;
+      if (location.view === "inbox" && !query && tabOf(mail) !== location.tab) return false;
+    }
+    return matches(mail);
+  }).sort((a, b) => {
+    const relevance = location.sort === "relevance" ? b.relevance - a.relevance : 0;
+    const date = location.sort === "oldest" ? a.date - b.date : b.date - a.date;
+    return relevance || date || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  });
+}
+
+// The email the list or reader shows: the opened one, or the selection within the list.
+export function selectMail<T extends Mail>(
+  messages: T[],
+  filtered: T[],
+  selectedId: string | null,
+  opened: boolean,
+) {
+  return opened
+    ? messages.find((m) => m.id === selectedId)
+    : filtered.find((m) => m.id === selectedId) || filtered[0];
+}

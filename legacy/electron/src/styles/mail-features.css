@@ -1,0 +1,93 @@
+/* Command search and nonblocking action feedback. */
+/* A keyboard surface like Raycast: it opens instantly, without the dialog entrance. */
+.dialog.command-dialog { animation: none; }
+.command-palette input { width: 100%; margin-bottom: 10px; }
+.command-options { max-height: min(360px, 50dvh); overflow-y: auto; }
+.command-group + .command-group { margin-top: 6px; border-top: 1px solid var(--line); }
+.command-group-label { padding: 8px 10px 2px; color: var(--text-3); font-size: calc(11px * var(--text-scale, 1)); }
+.command-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 10px; border-radius: var(--radius-control); cursor: pointer; }
+.command-option[aria-selected="true"] { background: var(--selected); }
+.command-option[aria-disabled="true"] { color: var(--text-3); cursor: default; }
+.command-side { display: flex; align-items: center; gap: 10px; }
+.command-reason { color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); }
+.command-option kbd, .command-empty { color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); }
+.command-empty { padding: 12px 10px; }
+/* Notices stack from the anchored edge, newest nearest it. Padding leaves room
+   for shadows inside the viewport-bounded scroll container; clicks there pass
+   through, while wheel input over a notice still scrolls the stack. */
+.toast-stack { --toast-from: 8px; position: fixed; z-index: 20; right: 0; bottom: 0; width: max-content; max-width: min(440px, 100vw); align-items: flex-end; max-height: calc(100dvh - 44px); overflow-y: auto; padding: 20px; display: flex; flex-direction: column; pointer-events: none; }
+.toast-stack:empty { display: none; }
+.toast-stack-bottom-center { right: auto; left: 50%; transform: translateX(-50%); }
+.toast-stack-top-right { --toast-from: -8px; bottom: auto; top: 44px; flex-direction: column-reverse; }
+/* Each notice sits in a grid row that opens on arrival and folds shut on
+   dismissal, so the rest of the stack slides instead of jumping. */
+.toast-slot { display: grid; flex-shrink: 0; grid-template-rows: 1fr; animation: toast-slot-in 200ms var(--ease-out); transition: grid-template-rows 200ms var(--ease-out); max-width: 100%; }
+.toast-slot > div { min-height: 0; }
+.toast-slot.leaving { grid-template-rows: 0fr; }
+.toast { display: grid; grid-template-columns: 27px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; width: min(390px, calc(100vw - 40px)); min-height: 52px; margin-block: 4px; padding: 6px 7px 6px 9px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); pointer-events: auto; animation: toast-in 200ms var(--ease-out); }
+/* Outbox and Scheduled notices have no type icon, so their text takes the full row. */
+.outbox-notices .toast { display: flex; align-items: flex-start; }
+.outbox-notices .toast-body { flex: 1; }
+.toast-slot.leaving .toast { pointer-events: none; animation: toast-out 160ms var(--ease-out) forwards; }
+.toast-body { min-width: 0; align-self: center; }
+.toast-text { overflow-wrap: anywhere; color: var(--text-2); font-size: calc(11px * var(--text-scale, 1)); line-height: 1.35; }
+.toast-title { display: block; overflow: hidden; margin: 0; color: var(--text); font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.35; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.toast:not(.toast-mail) .toast-text { white-space: pre-line; }
+.toast-mail .toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--link); flex-shrink: 0; }
+.toast-error .toast-icon { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
+.toast-actions { display: flex; align-items: center; }
+.toast-open { display: inline-flex; align-items: center; gap: 2px; min-height: 28px; padding: 3px 4px; border: 0; background: transparent; color: var(--link); font-size: calc(11px * var(--text-scale, 1)); font-weight: 650; }
+.toast-dismiss { display: grid; place-items: center; flex-shrink: 0; width: 25px; height: 25px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); }
+.toast-open:focus-visible, .toast-dismiss:focus-visible, .toast-overflow-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .toast-open:hover, .toast-overflow-bar button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .toast-dismiss:hover { background: var(--selected); color: var(--text); }
+}
+.toast-overflow { position: relative; width: min(390px, calc(100vw - 40px)); flex-shrink: 0; margin: 7px 8px 0; padding-top: 8px; pointer-events: auto; }
+.toast-overflow::before, .toast-overflow::after { content: ""; position: absolute; top: 0; height: 7px; border: 1px solid var(--line-2); border-bottom: 0; border-radius: 9px 9px 0 0; background: var(--surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
+.toast-overflow::before { right: 9px; left: 9px; }
+.toast-overflow::after { top: 4px; right: 4px; left: 4px; }
+.toast-overflow[data-expanded]::before, .toast-overflow[data-expanded]::after { content: none; }
+.toast-overflow-bar { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); color: var(--text-3); font-size: calc(10.5px * var(--text-scale, 1)); box-shadow: var(--shadow); }
+.toast-overflow-bar button { padding: 3px 0; border: 0; background: transparent; color: var(--link); font-size: calc(10.5px * var(--text-scale, 1)); font-weight: 650; }
+.toast-overflow-bar button:first-of-type { margin-left: auto; }
+.toast-overflow-bar .toast-dismiss-all { color: var(--text-2); font-weight: 500; }
+@media (pointer: coarse) {
+  .toast-dismiss { width: 44px; height: 44px; }
+  .toast-open, .toast-overflow-bar button { min-height: 44px; padding-inline: 8px; }
+}
+@keyframes toast-slot-in { from { grid-template-rows: 0fr; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(var(--toast-from)) scale(0.98); } }
+@keyframes toast-out { to { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast-slot { animation: none; transition: none; } }
+
+.outbox-notices { display: grid; gap: 8px; max-height: 55dvh; overflow-y: auto; pointer-events: auto; flex-shrink: 0; }
+
+.compose-undo-delay { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--text-3); font-size: calc(13px * var(--text-scale, 1)); }
+
+.schedule-time { border: 0; padding: 8px 0; margin: 0; display: grid; gap: 8px; }
+.schedule-time p { margin: 0; color: var(--text-3); font-size: 12px; }
+.schedule-time label { display: grid; gap: 4px; }
+.reply-reminder-list { overflow: auto; }
+.reply-reminder-list > header { padding: 16px 16px 12px; }
+.reply-reminder-list h1 { font-size: 1.25em; margin: 0; }
+.reply-reminder-list header p { color: var(--text-3); font-size: 0.875em; margin: 4px 0 0; }
+.reply-reminder-list h2 { color: var(--text-3); font-size: 0.875em; margin: 20px 16px 8px; }
+.reply-reminder-list ul { margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--line); }
+.row.card.reply-reminder-row { height: auto; min-height: 54px; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.reply-reminder-row .row-text { flex-basis: min(100% - 44px, 16rem); }
+.reply-reminder-mark { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 50%; background: var(--raised); color: var(--text-3); }
+.reply-reminder-status p, .reply-reminder-editor p { margin: 0; overflow-wrap: anywhere; }
+.reply-reminder-row .reply-reminder-status { color: var(--text-3); font-size: 0.9em; }
+.reply-reminder-row .reply-reminder-status time { margin: 0; font-size: inherit; }
+.reply-reminder-status .note { color: var(--text-3); }
+.reply-reminder-due { color: var(--accent); font-weight: 600; }
+.reply-reminder-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.reply-reminder-row .reply-reminder-actions { margin-inline-start: auto; }
+.reply-reminder-actions .button { height: 32px; padding-inline: 10px; font-size: 0.92em; }
+.settings-form.reply-reminder-editor { gap: 12px; }
+.schedule-time.compose-reminder-time { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.compose-reminder-time legend { padding-inline: 4px; font-size: 0.875em; font-weight: 600; }
+.compose-reminder-time input { width: fit-content; max-width: 100%; }
+.schedule-presets { display: flex; flex-wrap: wrap; gap: 8px; }

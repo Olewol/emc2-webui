@@ -1,0 +1,514 @@
+/* Mail rows, avatars, date headings and the filter row. */
+/* Comfortable rows breathe; compact density remains a separate keyboard choice. */
+.mail-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.list-pane {
+  --account-column: clamp(64px, 12cqi, 110px);
+  --status-column: clamp(60px, 10cqi, 100px);
+}
+.mail-list-columns {
+  display: grid;
+  grid-template-columns: var(--account-column) var(--status-column);
+  justify-content: end;
+  gap: 12px;
+  padding: 8px 64px 6px 16px;
+  color: var(--text-3);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+.row-meta {
+  display: grid;
+  grid-template-columns: var(--account-column) var(--status-column);
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+.row-meta-status { grid-template-columns: var(--status-column); }
+.row-account {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+.row-account > span { overflow: hidden; text-overflow: ellipsis; }
+.account-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: calc(6px * var(--text-scale, 1));
+  height: calc(6px * var(--text-scale, 1));
+  border-radius: 50%;
+  background: var(--account-color-0);
+}
+.account-dot[data-tone="1"] { background: var(--account-color-1); }
+.account-dot[data-tone="2"] { background: var(--account-color-2); }
+.account-dot[data-tone="3"] { background: var(--account-color-3); }
+.sidebar-name > .account-dot { margin-right: 6px; vertical-align: middle; }
+.row-status { min-width: 0; overflow: hidden; }
+.row-status:empty { display: none; }
+.card .row-meta {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  margin: 2px 0;
+  line-height: calc(16px * var(--text-scale, 1));
+}
+.card .row-meta-status { grid-template-columns: minmax(0, 1fr); }
+.card .row-status { text-align: right; }
+.mail-window { position: relative; overflow-anchor: none; }
+.mail-window-row { position: absolute; left: 0; width: 100%; display: flow-root; z-index: 0; }
+/* The hovered row lifts over its neighbours' hairlines, still under the
+   sticky date heading (z-index 2). */
+.mail-window-row:hover { z-index: 1; }
+.mail-window-date { position: absolute; left: 0; width: 100%; pointer-events: none; }
+/* The heading itself takes the pointer, so pointing at a pinned date never
+   hovers or opens the row hidden beneath it; its container stays inert. */
+.mail-window-date .group { top: 0; margin: 0; height: calc(var(--mail-group-height) * var(--text-scale, 1)); pointer-events: auto; }
+/* Rows run edge to edge so hover and selected washes meet both pane dividers;
+   hairlines and text padding keep their insets. */
+.row {
+  position: relative;
+  width: 100%;
+  height: calc(var(--mail-row-medium) * var(--text-scale, 1));
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  font-size: calc(14px * var(--text-scale, 1));
+  transition: background-color 140ms var(--ease-out);
+}
+.list .mail-row:hover .row:not(.selected) {
+  background: var(--row-hover-bed, var(--hover));
+  box-shadow: var(--row-hover-lift, none);
+}
+/* Flat controls share the current theme and stay separate from opening mail. */
+.row-actions {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  visibility: hidden;
+}
+.row-actions button {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  flex-shrink: 0;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  color: var(--text-3);
+}
+.row-actions button:hover { background: var(--selected); color: var(--text); }
+.row-actions button:disabled { opacity: 0.4; }
+.row-actions button[aria-pressed="true"] { color: var(--accent); }
+.row-actions .trash-action:hover { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .mail-row:hover .row-actions { visibility: visible; }
+  .mail-row:hover .row time { opacity: 0; }
+}
+.row-actions button:focus-visible { outline-offset: -2px; }
+/* Unread mail carries a small accent dot badging the sender avatar's
+   lower-right corner in every layout, so the left edge stays clean. */
+.unread-dot {
+  position: absolute;
+  width: calc(6px * var(--text-scale, 1));
+  height: calc(6px * var(--text-scale, 1));
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Hairlines between rows run the full width of the pane and stay put on
+   hover, so pointing at one row never erases its neighbours' rules. */
+.row::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+/* Each message sits alone in its .mail-window-row wrapper, so neighbours are
+   matched across wrappers: only the selected row, which draws its own edge,
+   drops its line and the line of the row above it. */
+.row.selected::after,
+.mail-window-row:has(+ .mail-window-row .row.selected) .row::after {
+  opacity: 0;
+}
+.row:focus-visible {
+  outline-offset: -2px;
+}
+.avatar {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  margin-right: 10px;
+}
+/* One avatar size per layout, declared on the row wrapper so the overlaid
+   checkbox and the row hairline can center and start on it. */
+.mail-row {
+  --avatar-size: calc(22px * var(--text-scale, 1));
+  --avatar-gap: 10px;
+}
+.compact .mail-row { --avatar-size: calc(18px * var(--text-scale, 1)); }
+.mail-row:has(> .row.card) { --avatar-size: calc(30px * var(--text-scale, 1)); --avatar-gap: 12px; }
+.compact .mail-row:has(> .row.card) { --avatar-size: calc(22px * var(--text-scale, 1)); --avatar-gap: 10px; }
+.row .avatar {
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  margin: 0 var(--avatar-gap) 0 0;
+}
+.avatar > :not(.unread-dot) { transition: opacity 120ms var(--ease-out); }
+.avatar-logo {
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  border-radius: var(--radius-avatar);
+  background: #ededed;
+  object-fit: contain;
+}
+.avatar-letter {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-avatar);
+  background: var(--avatar);
+  color: var(--avatar-text);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 500;
+}
+.avatar[data-tone="0"] .avatar-letter { background: var(--avatar-0); color: var(--avatar-0-ink); }
+.avatar[data-tone="1"] .avatar-letter { background: var(--avatar-1); color: var(--avatar-1-ink); }
+.avatar[data-tone="2"] .avatar-letter { background: var(--avatar-2); color: var(--avatar-2-ink); }
+.avatar[data-tone="3"] .avatar-letter { background: var(--avatar-3); color: var(--avatar-3-ink); }
+.avatar .provider-icon {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  font-size: calc(6.5px * var(--text-scale, 1));
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.avatar .provider-icon:is(.gmail, .imap) {
+  background: var(--raised);
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.row-line {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* High-importance mail carries a small marker right after the sender name, in
+   flow, so every sender starts at the same x as the subject below it. */
+.row-important {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--accent);
+}
+.row:not(.card) .row-important {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+/* The list's small glyphs follow the text scale like the nav icons. */
+:is(.row-important, .row-pin) > svg {
+  width: calc(12px * var(--text-scale, 1));
+  height: calc(12px * var(--text-scale, 1));
+}
+.row-line strong {
+  flex-shrink: 0;
+  width: 150px;
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 500;
+}
+.row-subject {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.row-line .row-preview {
+  flex: 1 1 0;
+}
+/* Status reasons read as quiet chips: a hover tint behind muted ink. The
+   label stays on the shared baseline and ellipsizes inside the capped
+   status column. */
+.row-label {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: baseline;
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: var(--hover);
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-2);
+}
+/* Attention is the only accent chip; other reasons are neutral chips.
+   Visible overflow keeps the pill's own text on the shared baseline. */
+.row-label-attention {
+  overflow: visible;
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.row time {
+  flex-shrink: 0;
+  min-width: 30px;
+  margin-left: 10px;
+  text-align: right;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+/* Sender is context, the subject is the message: muted above bright. */
+.r2 strong,
+.r3 strong {
+  color: var(--text-2);
+}
+.r1 strong,
+.row.unread.r1 strong {
+  color: var(--text-3);
+}
+.r2 .row-subject,
+.r3 .row-subject,
+.row.unread .row-subject {
+  color: var(--text);
+}
+.r1 .row-subject {
+  color: var(--text-2);
+}
+.r3 .row-preview {
+  color: var(--text-3);
+}
+.r1 .row-preview,
+.r2 .row-preview {
+  color: var(--text-4);
+}
+.row.unread .row-subject {
+  font-weight: 500;
+}
+.row.unread time {
+  color: var(--text);
+}
+.compact .row {
+  height: calc(var(--mail-row-compact) * var(--text-scale, 1));
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.compact .row .avatar-letter {
+  font-size: calc(9px * var(--text-scale, 1));
+}
+.compact .row .avatar .provider-icon {
+  width: 10px;
+  height: 10px;
+  right: -2px;
+  bottom: -2px;
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+/* Cached-mail controls reuse the app dropdown and wrap within the list pane. */
+/* Beside the reader the list is narrow, so each row is a card: sender and
+   time, the subject, then a preview in comfortable density. */
+.row.card {
+  height: calc(var(--mail-row-card-medium) * var(--text-scale, 1));
+  align-items: flex-start;
+  padding: 9px 16px 10px;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.card .avatar-letter {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.card .row-text {
+  gap: 1px;
+}
+/* The sender sizes to its name; the importance marker and pin follow it and
+   the time takes the far end, so names and subjects share one start x. */
+.card .row-line strong {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: none;
+}
+.card .row-line time { margin-left: auto; }
+.card .row-label,
+.card time {
+  margin-left: 0;
+}
+.card .row-subject {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.row.card.unread strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.compact .row.card {
+  height: calc(var(--mail-row-card-compact) * var(--text-scale, 1));
+  padding: 6px 16px;
+}
+.filter-menu {
+  position: relative;
+}
+.filter-menu > .icon {
+  position: relative;
+}
+/* A dot on the Filters button says the list is filtered or re-sorted. */
+.filter-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Filters open as a popover under the button: a label column and a control column. */
+.popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--raised) 86%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: var(--edge), var(--shadow);
+  -webkit-app-region: no-drag;
+  animation: menu-in 180ms var(--ease-out);
+}
+.filter-popover {
+  width: 300px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  cursor: default;
+}
+.filter-popover > span {
+  font-size: calc(12.5px * var(--text-scale, 1));
+  color: var(--text-3);
+}
+.filter-popover .dropdown-trigger {
+  height: 30px;
+}
+.filter-popover .dropdown-menu li.active {
+  background: var(--selected);
+  text-decoration: none;
+}
+.pinned-filter {
+  display: flex;
+  gap: 12px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.pinned-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-3);
+}
+.filter-reset {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 4px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.label-filter .dropdown-menu {
+  max-height: 260px;
+  overflow: auto;
+}
+.label-filter .dropdown-menu li {
+  overflow-wrap: anywhere;
+}
+
+/* The pin sits in flow on the sender line, just left of the timestamp; the
+   line's gap (or the timestamp's own margin on wide rows) spaces them, so a
+   wide relative timestamp can never cover the pin. */
+.row-pin { display: inline-flex; flex-shrink: 0; align-self: center; color: var(--text-3); }
+.search-help { margin: 0; padding: 8px 16px; color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); }
+.search-help[role="alert"] { color: var(--danger); }
+.search-note { margin: 0 0 6px; padding: 2px 0 2px 10px; border-left: 2px solid var(--accent); color: var(--text-2); }
+.search-help button { height: 22px; padding: 0 2px; border: 0; border-radius: var(--radius-control); color: var(--link); font-size: inherit; }
+.provider-search { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 16px; color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); }
+.provider-search button, .provider-search select { height: 32px; font-size: inherit; }
+
+.list-pane { container-type: inline-size; }
+
+/* Selection keeps its stateful DOM wrappers out of layout, so empty mail
+   states can use the pane's full height instead of pinning to the top. */
+.pane > .bulk-mail, .bulk-content { display: contents; }
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border-bottom: 1px solid var(--line); }
+.bulk-result { padding: 8px; border-bottom: 1px solid var(--line); }
+.mail-select.rail-master { position: static; transform: none; opacity: 1; flex-shrink: 0; cursor: pointer; }
+.rail-triage { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; width: 100%; }
+.rail-triage > * { min-width: 0; max-width: 100%; }
+.rail-triage > span { color: var(--text-3); font-size: calc(11.5px * var(--text-scale, 1)); }
+.rail-count { overflow-wrap: anywhere; }
+.rail-accounts { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.rail-triage .tool { height: 28px; min-width: 28px; padding: 0 8px; font-size: calc(12px * var(--text-scale, 1)); }
+/* Rows start one inset from the pane edge. The Gmail-style list moves the
+   selection checkbox to the row's far right in frontend-rebuild.css, so the
+   sender avatar stays visible in every hover, focus and selection state.
+   Touch keeps a visible checkbox column ahead of the avatar. Declared on
+   .list so --text-scale resolves where the preference lives. */
+.list {
+  --row-inset: 16px;
+  --row-gutter: var(--row-inset);
+}
+.mail-row > .row { padding-left: var(--row-gutter, 16px); }
+.mail-select { position: absolute; z-index: 2; left: calc(var(--row-gutter, 16px) + (var(--avatar-size) - 16px * var(--text-scale, 1)) / 2); top: 50%; transform: translateY(-50%); width: calc(16px * var(--text-scale, 1)); height: calc(16px * var(--text-scale, 1)); padding: 0; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--surface); color: var(--text); display: grid; place-items: center; font-size: 11px; line-height: 1; }
+.mail-select[aria-checked="true"] { border-color: var(--accent); background: var(--accent); color: var(--primary-ink); }
+.mail-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mail-row.bulk-selected > .row:not(:focus-visible) { background: var(--selected); }
+@media (hover: hover) and (pointer: fine) {
+  .mail-select { opacity: 0; }
+  .mail-row:is(:hover, :has(.mail-select:focus-visible, > .row:focus-visible)) .mail-select, .bulk-selected .mail-select { opacity: 1; }
+}
+@media not ((hover: hover) and (pointer: fine)) {
+  .list { --row-gutter: calc(var(--row-inset) + 16px * var(--text-scale, 1) + 10px); }
+  .mail-row > .mail-select { left: var(--row-inset, 16px); }
+}
+.folder-status {
+  padding: 6px 14px;
+  color: var(--text-2);
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.folder-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.folder-status p { display: inline; margin: 0; }

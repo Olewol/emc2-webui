@@ -1,0 +1,370 @@
+/* Persistent V2 navigation and the shared sliding selection. */
+.sidebar {
+  width: var(--sidebar);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 88%, var(--raised));
+  border-right: 1px solid var(--line);
+  transition:
+    width 450ms var(--spring),
+    opacity 450ms var(--spring);
+}
+.sidebar.closed {
+  width: 0;
+  opacity: 0;
+}
+/* Same left inset as the main header, so the brand and the window controls
+   stay in place when the sidebar opens or closes. */
+.sidebar-head {
+  width: var(--sidebar);
+  padding: 0 10px 0 20px;
+}
+/* Fixed width, so collapsing clips the content instead of reflowing it. */
+.sidebar-content {
+  width: var(--sidebar);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px 18px;
+  animation: sidebar-swap 280ms var(--ease-out);
+}
+.sliding-nav {
+  position: relative;
+}
+.sliding-wash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+.sliding-wash.animate {
+  transition:
+    transform 440ms var(--spring),
+    width 440ms var(--spring),
+    height 440ms var(--spring);
+}
+/* While a mailbox is selected, the account scope reads as accent text with a
+   2px accent tick and no fill, so the mailbox keeps the full fill. */
+.sidebar-accounts .sliding-wash {
+  display: none;
+}
+.sidebar-accounts button.active {
+  color: var(--accent);
+  font-weight: 500;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.sidebar-accounts button.active > svg {
+  color: var(--accent);
+}
+/* Inbox categories in the manner of Apple Mail: quiet secondary text, the
+   active category strong in primary text, and a 2px accent underline that
+   slides to it along the header hairline instead of a wash. Beside the
+   reader, the other categories show only their icon and count. */
+.inbox-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: stretch;
+  gap: 16px;
+  height: 100%;
+  overflow-x: auto;
+}
+.inbox-tabs button {
+  position: relative;
+  height: 100%;
+  flex-shrink: 0;
+  justify-content: center;
+  gap: 7px;
+  padding: 0;
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--text-2);
+  transition: color 160ms var(--ease-out);
+}
+.inbox-tabs button:hover {
+  color: var(--text);
+}
+.inbox-tabs button.active {
+  color: var(--text);
+  font-weight: 500;
+}
+/* The selection marker is the underline itself: it sits on the header's
+   bottom hairline and is exactly as wide as the tab's content. */
+.sliding-nav.horizontal.inbox-tabs .sliding-wash {
+  top: auto;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px 1px 0 0;
+  background: var(--accent);
+}
+.tab-count {
+  font-family: var(--font-mono);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-4);
+}
+.workspace.split .list-pane {
+  container-type: inline-size;
+}
+/* Categories stay on one 28px-before-text-scale row: the strip keeps the
+   rail's single-row height and may run past the list column into the space
+   above the reader. The bar lives in .mail-view, a sibling of the workspace. */
+.mail-view .inbox-tabs {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  align-items: center;
+}
+.mail-view .inbox-tabs button {
+  height: calc(28px * var(--text-scale, 1));
+  gap: 5px;
+}
+.inbox-tabs button > svg,
+.inbox-tabs button .tab-count {
+  flex-shrink: 0;
+}
+/* When the six named tabs cannot fit the bar — a larger text scale or a
+   narrow-but-still-split window — inactive categories return to icon and
+   count; the name stays on the title and for assistive technology. The em
+   threshold grows with the rail's text-scaled font size: 60em covers the
+   six tabs with names, counts and 24px gaps at the default scale. */
+@container category-bar (max-width: 60em) {
+  .mail-view .inbox-tabs button:not(.active) .tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.inbox-tabs button:not(.active) .tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Every name stays readable while the one row fits. */
+.mail-view .inbox-tabs button .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: nowrap;
+}
+/* In a tight column the other categories keep only their icon. */
+@container (max-width: 400px) {
+  .inbox-tabs button:not(.active) .tab-count {
+    display: none;
+  }
+}
+.sidebar-group button {
+  position: relative;
+  width: 100%;
+  min-height: 32px;
+  flex-shrink: 0;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--nav-ink);
+  transition: background-color 140ms var(--ease-out);
+}
+/* Sidebar symbols sit in muted ink and take the accent only when selected,
+   so color marks where you are; they grow with the text scale. */
+.sidebar-group > button > svg,
+.inbox-tabs button > svg {
+  width: calc(16px * var(--text-scale, 1));
+  height: calc(16px * var(--text-scale, 1));
+}
+.sidebar-group button > svg {
+  color: var(--text-3);
+}
+/* Provider marks sit inside their name span; they scale the same way. */
+.sidebar-group .provider-icon {
+  width: calc(13px * var(--text-scale, 1));
+  height: calc(13px * var(--text-scale, 1));
+}
+.inbox-tabs button > svg {
+  width: calc(15px * var(--text-scale, 1));
+  height: calc(15px * var(--text-scale, 1));
+}
+/* Row hover is direct and short; only the selection marker slides. */
+.sidebar-group button {
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+.sidebar-group button:hover:not(.active, :disabled) {
+  background: var(--hover);
+}
+
+.sidebar-group button:focus-visible {
+  outline-offset: -1px;
+  border-radius: var(--radius-control);
+}
+.sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sidebar-group + .sidebar-group {
+  margin-top: 18px;
+}
+/* Section headings pin beneath the fixed head while their group scrolls
+   beneath them, like the mail list's sticky date groups; the scrollport's top
+   edge sits flush under the head, so a scrolled heading would otherwise clip
+   there. The opaque rail cover keeps scrolled rows from showing through. */
+.sidebar-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  background: var(--rebuild-rail);
+}
+/* Section headings: small bold secondary text that folds its section. */
+.sidebar-group h2,
+.sidebar-heading button {
+  padding: 0 10px 6px;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 500;
+  color: var(--text-3);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.sidebar-heading button {
+  width: 100%;
+  min-height: 0;
+  justify-content: space-between;
+  border-radius: 0;
+}
+.sidebar-heading button > svg {
+  color: var(--text-4);
+  opacity: 0;
+  transition: opacity 140ms var(--ease-out), transform 200ms var(--ease-out);
+}
+.sidebar-heading button:hover > svg,
+.sidebar-heading button:focus-visible > svg,
+.sidebar-heading button > svg.folded {
+  opacity: 1;
+}
+.sidebar-heading button > svg.folded {
+  transform: rotate(-90deg);
+}
+.sidebar-count {
+  margin-left: auto;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--text-4);
+}
+.sidebar-name {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-pin-controls {
+  display: flex;
+  gap: 2px;
+  padding-inline-start: 10px;
+}
+.sidebar-group .sidebar-pin-controls button {
+  justify-content: center;
+  padding: 0;
+  width: 32px;
+  min-width: 32px;
+}
+.sidebar-group .sidebar-pin-controls button[aria-disabled="true"] > svg { color: var(--disabled-ink); }
+/* Account digits stay in the accessible name; the help dialog lists them. */
+.sidebar kbd {
+  display: none;
+}
+.sidebar-footer { display: flex; flex-shrink: 0; align-items: center; gap: 8px; width: var(--sidebar); padding: 8px 12px; }
+.sidebar-footer .sync { min-width: 0; margin-left: auto; padding: 6px 4px; gap: 5px; white-space: nowrap; }
+.sidebar-footer .sync > span { display: inline-flex; align-items: center; gap: 5px; }
+.sidebar-settings { order: -1; width: 32px; height: 32px; flex-shrink: 0; justify-content: center; padding: 0; border-radius: var(--radius-control); }
+.sidebar-settings svg { color: var(--text-3); }
+.sidebar-settings:hover { background: var(--hover); }
+.sidebar-settings[aria-current="page"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.sidebar-settings[aria-current="page"] svg { color: var(--accent-soft-ink); }
+.sync {
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-4);
+}
+.sync:hover:not(:disabled) {
+  color: var(--text-2);
+}
+
+.sidebar-brand { display: flex; align-items: baseline; gap: 8px; padding: 4px 10px 14px; font-size: calc(19px * var(--text-scale, 1)); font-weight: 500; letter-spacing: -.03em; }
+.sidebar-brand span { color: var(--text-3); font-size: calc(10px * var(--text-scale, 1)); font-weight: 500; letter-spacing: .06em; }
+.sidebar-primary > button:first-of-type { background: var(--accent); color: var(--surface); font-weight: 500; margin-bottom: 6px; }
+.sidebar-primary > button:first-of-type > svg { color: inherit; }
+.sidebar-primary > button:first-of-type:hover { filter: brightness(1.08); }
+.sidebar-group button[aria-current="page"], .sidebar-group button[aria-pressed="true"] { color: var(--link); font-weight: 500; }
+.sidebar-footer { border-top: 1px solid var(--line); }
+.sidebar-settings { color: var(--text-2); }
+.sidebar-count { padding: 1px 0; min-width: 19px; text-align: right; }
+
+/* The accounts group lays each account and its status on one row: children
+   span both columns, an account followed by a status keeps column 1 and the
+   status takes column 2. The sliding wash/hover stay absolutely positioned
+   across the whole row. */
+.sidebar-accounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.sidebar-accounts > * {
+  grid-column: 1 / -1;
+}
+.sidebar-accounts > button:has(+ .account-warning) {
+  grid-column: 1;
+}
+.sidebar-accounts > .account-warning {
+  grid-column: 2;
+}
+/* The status marker is an icon-only button on its account's row; the full
+   status text lives in its tooltip and accessible name. */
+.sidebar-group button.account-warning {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  justify-content: center;
+  align-self: center;
+}
+.account-warning .error-dot { flex-shrink: 0; }
+.account-warning[data-state="busy"] .error-dot { background: var(--text-4); }
+/* Pinned folders sit indented under the filtered IMAP account. */
+.sidebar-folders {
+  display: flex;
+  flex-direction: column;
+  padding-inline-start: 18px;
+}
+.sidebar-folders button {
+  min-height: 28px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.sidebar-folders button > svg {
+  width: calc(14px * var(--text-scale, 1));
+  height: calc(14px * var(--text-scale, 1));
+}
+.sidebar-folders .sidebar-folders-browse { color: var(--text-3); }
+/* The open folder is the mailbox, so it takes the mailbox fill, not the
+   account scope's tick. */
+.sidebar-accounts .sidebar-folders button.active {
+  color: var(--accent-soft-ink);
+  background: var(--accent-soft);
+  box-shadow: none;
+  border-radius: var(--radius-control);
+}
+.sidebar-accounts .sidebar-folders button.active > svg { color: var(--accent-soft-ink); }

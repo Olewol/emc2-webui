@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["legacy/electron/src", "legacy/electron/shared", "legacy/electron/vite.config.ts", "scripts/pdf-assets.ts"],
+  "exclude": [
+    "legacy/electron/src/**/*.test.ts",
+    "legacy/electron/src/**/*.test.tsx",
+    "legacy/electron/src/**/*fixture*"
+  ]
+}

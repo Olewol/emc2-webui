@@ -1,0 +1,451 @@
+/* The opened email: actions, header, body, images and formatted sender content. */
+article.message {
+  padding: 20px clamp(16px, 2vw, 24px) 40px;
+  width: 100%;
+}
+/* Actions for the selected or opened email: quiet tools with an icon and a label. */
+.mail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+/* Icon-only tools in groups, as in Mail's toolbar; names are labels and tooltips. */
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tool-group + .tool-group {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.tool {
+  width: auto;
+  min-width: 30px;
+  height: 30px;
+  justify-content: center;
+  padding: 0 7px;
+  font-size: calc(11px * var(--text-scale, 1));
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+.tool:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.tool.reader-close-hint {
+  width: auto;
+  gap: 6px;
+  padding: 0 8px;
+}
+.mail-actions .reader-back {
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+.mail-actions > span {
+  margin-left: 6px;
+  color: var(--text-2);
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.mail-actions > span:empty {
+  display: none;
+}
+.mail-actions .reader-close-hint {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.reader-close-hint kbd {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+/* Beside the list, the actions fill the reader's header. */
+.reader-head {
+  padding-left: 10px;
+}
+.reader-head .mail-actions {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 0;
+  border-bottom: 0;
+}
+.reader-head .pane-tools {
+  margin-left: 2px;
+}
+.trash-action {
+  color: var(--danger);
+}
+.message h1 {
+  font-size: calc(22px * var(--text-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+/* A multi-message conversation reads the subject once, at the top; the
+   expanded article keeps its own h1 hidden for assistive tech. */
+.conversation-subject {
+  margin: 0;
+  padding: 16px var(--reader-gutter, 24px) 0;
+  font-size: calc(20px * var(--text-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+/* The hidden hints paragraph sits between them, so the bar tightens only
+   when a subject leads it. */
+.conversation-subject ~ .conversation-bar { padding-top: 6px; }
+/* A message heading collapses only when its subject repeats the top-level
+   conversation subject; a thread whose subject changed keeps its heading. */
+.conversation-reader.multiple .conversation-message[data-same-subject] .message > h1 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  padding: 0; margin: -1px; border: 0; clip-path: inset(50%); white-space: nowrap;
+}
+/* One sender line, the recipient beneath it and the date at the right. */
+.message-from {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0 16px;
+}
+.message-from .avatar {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+}
+.message-from .avatar-letter {
+  font-size: calc(14px * var(--text-scale, 1));
+}
+.from-text {
+  flex: 1;
+  min-width: 0;
+}
+.from-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  overflow-wrap: anywhere;
+}
+.from-line strong {
+  font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 500;
+}
+.from-address,
+.from-to {
+  font-size: calc(12.5px * var(--text-scale, 1));
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.message-from time {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.message-body {
+  max-width: 65ch;
+  overflow-wrap: anywhere;
+  font-size: calc(15px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--text-body);
+}
+/* The Light background toggle draws the body as a light document inside the
+   dark pane; the paper tokens only exist under data-scheme="dark". */
+.message-body.paper {
+  padding: 16px 20px;
+  border-radius: var(--radius-control);
+}
+.message-body p {
+  margin: 0 0 0.85em;
+  white-space: pre-wrap;
+}
+.message-images {
+  overflow-wrap: anywhere;
+}
+.message-images figure {
+  margin: 16px 0;
+}
+.message-images img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.message-images figcaption,
+.message-images p[role="status"] {
+  margin: 8px 0;
+  color: var(--text-2);
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.message-body a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.message-body a:hover,
+.message-body a:focus-visible {
+  color: var(--text);
+}
+.message-labels {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0 0 12px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  color: var(--text-2);
+}
+.message-labels > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+/* Gmail labels are plain muted text; they are labels, not actions. */
+.reader-labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.reader-label {
+  color: var(--text-3);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.reader-auto-label { display: inline-flex; align-items: center; gap: 4px; }
+.reader-auto-label .icon { width: 24px; height: 24px; flex-shrink: 0; }
+.message-images .message-body { margin-top: 12px; }
+.message-return { margin: 0 0 12px; color: var(--text-2); font-size: calc(12px * var(--text-scale, 1)); }
+.message-placement { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; }
+/* :has cannot see into the shadow tree of styled mail, so the frame counts. */
+.message-body:has(.formatted-mail, .formatted-mail-frame) { max-width: 100%; }
+/* Sender width queries measure the message, not the window. */
+.formatted-mail-frame { container-type: inline-size; min-width: 0; }
+.formatted-mail { color: var(--text); }
+.formatted-mail p { white-space: normal; }
+.formatted-mail-fallback { white-space: pre-wrap; }
+.formatted-mail table { max-width: 100%; }
+.formatted-mail a { text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.formatted-mail :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 0.5em; line-height: 1.3; }
+/* Quoted replies: one inset and a quiet bar per level, whatever the sender's client wrote. */
+:is(.formatted-mail, .message-body) blockquote {
+  margin: 0.75em 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--accent);
+  color: var(--text-2);
+}
+.formatted-mail code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--veil);
+  color: var(--code-ink);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+.formatted-mail pre {
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--text-scale, 1));
+  background: var(--veil);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  color: var(--code-ink);
+  overflow-x: auto;
+}
+.formatted-mail pre code {
+  background: none;
+  padding: 0;
+  color: inherit;
+}
+/* Sender tables keep the full width so their own centering holds; prose
+   blocks outside tables cap at a readable measure like the plain-text body. */
+.formatted-mail :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, pre) { max-width: 70ch; }
+.formatted-mail table :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, pre) { max-width: none; }
+.formatted-mail a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--link) 60%, transparent);
+}
+.formatted-mail a:hover {
+  text-decoration-color: currentColor;
+}
+:is(.formatted-mail, .message-body) blockquote blockquote {
+  margin-left: 2px;
+}
+/* Code owns one ink for its whole subtree: --code-ink is checked against the
+   veil, while link and quote inks are not. !important beats the inline link
+   ink FormattedMail sets; sender colors never reach this path. Privacy
+   controls and image placeholders keep their own styling. */
+.formatted-mail :is(code, pre) :not(img, .address, .formatted-mail-image-placeholder) {
+  color: inherit !important;
+}
+.formatted-mail :is(code, pre) a {
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+}
+.message-body blockquote p:last-child { margin-bottom: 0; }
+.quoted-toggle { display: inline-block; margin: 0 0 0.85em; }
+/* Neutral grey reads on the reader surface and on any sender background. */
+.formatted-mail-image-placeholder { display: inline-block; max-width: 100%; vertical-align: middle; border-radius: 4px; background: rgb(128 128 128 / 0.14); box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.26); }
+.formatted-mail-image-placeholder[data-spacer] { background: none; box-shadow: none; }
+.image-retry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; color: var(--text-3); font-size: calc(12.5px * var(--text-scale, 1)); }
+.mail-actions #trash-unavailable {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mail-actions .tool-group { flex-shrink: 0; }
+.reader-navigation .tool-label { display: none; }
+@container (max-width: 600px) { .mail-actions .tool-label { display: none; } }
+
+.reader-attachments { margin: 12px 0; }
+/* The Attachments heading is a section label, not content. */
+.reader-attachments h2 { margin: 0 0 6px; font-family: var(--font-mono); font-size: calc(11px * var(--text-scale, 1)); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.reader-attachments ul { list-style: none; margin: 0; padding: 0; }
+.reader-attachments li { border-bottom: 1px solid var(--line); padding: 3.5px 0; }
+.attachment-row, .attachment-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.attachment-row { justify-content: space-between; }
+/* Attachment actions are quiet link-coloured buttons, not filled controls;
+   the row stays ~36px and the link's right edge lands on the reader inset. */
+.attachment-row .button { height: auto; min-height: 28px; padding: 0 0 0 10px; background: transparent; color: var(--link); }
+.attachment-row .button:hover:not(:disabled) { background: var(--hover); }
+.attachment-name { min-width: 0; overflow-wrap: anywhere; }
+.attachment-size { color: var(--text-3); }
+.attachment-preview { margin-top: 10px; }
+.attachment-preview canvas { max-width: 100%; height: auto; display: block; margin-top: 8px; background: white; }
+
+.conversation-reader { min-width: 0; }
+.conversation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 16px var(--reader-gutter, 24px) 12px;
+  color: var(--text-3);
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.conversation-bar [role="alert"] { color: var(--danger); }
+.conversation-notes > summary { cursor: pointer; color: var(--text-3); }
+.conversation-notes > summary:hover { color: var(--text-2); }
+.conversation-notes > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.conversation-notes[open] { flex-basis: 100%; }
+.conversation-notes ul { margin: 6px 0 0; padding-left: 18px; }
+.conversation-notes li { margin: 2px 0; }
+/* Collapsed rows divide at a third of the line's strength; the boundaries
+   around the open message keep the full hairline. */
+.conversation-message { border-top: 1px solid color-mix(in srgb, var(--line) 66%, transparent); }
+.conversation-message:has(> .conversation-toggle[aria-expanded="true"]),
+.conversation-message:has(> .conversation-toggle[aria-expanded="true"]) + .conversation-message { border-top-color: var(--line); }
+.conversation-message:last-of-type { border-bottom: 1px solid color-mix(in srgb, var(--line) 66%, transparent); }
+.conversation-message:last-of-type:has(> .conversation-toggle[aria-expanded="true"]) { border-bottom-color: var(--line); }
+.conversation-message:only-of-type { border: 0; }
+.conversation-toggle {
+  display: grid;
+  /* The first column reserves the avatar slot so collapsed names start at the
+     expanded sender's x; the chevron rides the gutter like the folded row. */
+  grid-template-columns: 32px minmax(0, 150px) minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  position: relative;
+  width: 100%;
+  min-height: calc(36px * var(--text-scale, 1));
+  padding: calc(6px * var(--text-scale, 1)) var(--reader-gutter, 24px);
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.conversation-toggle:hover { background: var(--hover); }
+.conversation-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* The expanded message's sender block replaces the header row: the toggle
+   folds to a chevron box in the left gutter, on the sender line's midline.
+   Sender, snippet and the toggle's own time stay only in the accessible
+   name; the selection note moves into the sender block below. */
+.conversation-message > .conversation-toggle[aria-expanded="true"] {
+  position: absolute;
+  top: 7px;
+  left: calc(var(--reader-gutter, 24px) / 2 - 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius-control);
+  z-index: 1;
+}
+.conversation-toggle[aria-expanded="true"] :is(.conversation-sender, .conversation-snippet, .conversation-meta) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  padding: 0; margin: -1px; border: 0; clip-path: inset(50%); white-space: nowrap;
+}
+/* The collapsed chevron rides the same left gutter as the folded row's: the
+   toggle's 24px gutter column, centred on the line. */
+.conversation-chevron { display: inline-flex; align-self: center; justify-content: center; color: var(--text-3); }
+.conversation-toggle:not([aria-expanded="true"]) .conversation-chevron {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--reader-gutter, 24px);
+}
+.conversation-sender { grid-column: 2; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text); }
+/* The unread dot sits at the centre of the row's reserved avatar slot so it
+   clears the gutter chevron; the sender x is the same read or unread. */
+.conversation-unread { position: absolute; left: calc(var(--reader-gutter, 24px) + 11px); top: 50%; translate: 0 -50%; width: calc(7px * var(--text-scale, 1)); height: calc(7px * var(--text-scale, 1)); border-radius: 50%; background: var(--accent); }
+.conversation-snippet { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); }
+.conversation-meta { grid-column: 4; display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); white-space: nowrap; }
+/* The selection note is accent text; the date beside it stays muted. */
+.conversation-selected { color: var(--link); font-size: calc(12px * var(--text-scale, 1)); }
+/* In the sender block the note rides the same line as the date, just left of
+   it. */
+.message-from .conversation-selected { flex-shrink: 0; align-self: flex-start; margin-top: 2px; }
+/* The action link overlays the toggle row's right end on hover/focus, so a
+   collapsed message stays one line. A surface fade covers the snippet tail. */
+.conversation-message { position: relative; }
+.conversation-select { position: absolute; top: 5px; right: calc(var(--reader-gutter, 24px) + 64px); display: flex; align-items: center; height: 18px; padding: 0 6px 0 20px; margin: 0; font-size: calc(12px * var(--text-scale, 1));
+  background: linear-gradient(90deg, transparent 0, var(--surface) 40%);
+  opacity: 0; transition: opacity 140ms var(--ease-out); pointer-events: none; }
+.conversation-message:hover .conversation-select,
+.conversation-message:focus-within .conversation-select,
+.conversation-select:focus-visible { opacity: 1; pointer-events: auto; }
+/* Touch devices have no hover: keep the select link visible. Only rows that
+   carry the button reserve its footprint (the selected row shows the pill
+   instead), so it never covers the time or the snippet tail. */
+@media (hover: none) {
+  .conversation-select { right: var(--reader-gutter, 24px); background: none; opacity: 1; pointer-events: auto; }
+  .conversation-message:has(> .conversation-select) > .conversation-toggle {
+    padding-inline-end: calc(var(--reader-gutter, 24px) + 136px * var(--text-scale, 1));
+  }
+  /* The snippet keeps a floor at any text scale; the sender column yields first. */
+  .conversation-toggle { grid-template-columns: 32px minmax(0, 150px) minmax(56px, 1fr) auto; }
+}
+/* Under 480px sender, snippet and date cannot share a row with Select: the
+   button takes a short right-aligned line of its own, the toggle loses its
+   clearance, and the selected pill drops out of the grid onto a padded
+   corner under the date instead of squeezing the sender. */
+@media (hover: none) and (width < 480px) {
+  .conversation-message:has(> .conversation-select) > .conversation-toggle { padding-inline-end: var(--reader-gutter, 24px); }
+  .conversation-select { position: static; width: fit-content; min-height: 32px; margin: 2px var(--reader-gutter, 24px) 8px auto; padding: 0 8px; }
+  .conversation-toggle { position: relative; }
+  .conversation-message:has(> .conversation-toggle .conversation-selected) > .conversation-toggle {
+    padding-bottom: calc(26px * var(--text-scale, 1));
+  }
+  .conversation-toggle .conversation-selected { position: absolute; right: var(--reader-gutter, 24px); bottom: 6px; }
+}
+.reader-scroll .conversation-message:has(> .conversation-toggle) .message { padding-top: 0; }
+/* The expanded message's sender block leads the article, so the folded header
+   chevron can sit on its line. */
+.reader-scroll .conversation-message:has(> .conversation-toggle) .message .message-from { margin-top: 10px; }

@@ -24,11 +24,12 @@ pub async fn desktop_session(settings: Inject<Settings>, request: Request, next:
             origin.is_empty() || settings.origins.iter().any(|allowed| allowed == origin)
         })
     }) && origins.next().is_none();
-    let token_allowed = matches_desktop_token(&request, &settings);
+    let token_allowed = matches_desktop_token(&request, &settings)
+        || crate::http::web_auth::session_valid(&settings, &request, api);
     let csrf_allowed = matches_secret(&request, "x-csrf-token", &settings.csrf);
     let is_logo = matches!(*request.method(), Method::GET | Method::HEAD)
         && request.path().starts_with("/api/logo/");
-    let response = if !matches!(host, Some("127.0.0.1" | "localhost")) {
+    let response = if !host.is_some_and(|host| settings.host_allowed(host)) {
         error(
             StatusCode::FORBIDDEN,
             "This app only accepts local requests.",

@@ -1,0 +1,348 @@
+export type Provider = "gmail" | "microsoft" | "gmail-imap" | "icloud" | "fastmail" | "yahoo" | "imap";
+export const providerNames: Record<Provider, string> = {
+  gmail: "Gmail",
+  microsoft: "Outlook / Microsoft 365",
+  "gmail-imap": "Gmail",
+  icloud: "iCloud Mail",
+  fastmail: "Fastmail",
+  yahoo: "Yahoo Mail",
+  imap: "Custom IMAP",
+};
+export const appPasswordHelp: Partial<Record<Provider, string>> = {
+  "gmail-imap": "https://support.google.com/accounts/answer/185833",
+  icloud: "https://support.apple.com/102654",
+  fastmail: "https://www.fastmail.help/hc/en-us/articles/360058752854-App-passwords",
+  yahoo: "https://help.yahoo.com/kb/SLN15241.html",
+};
+import type { ComposePreferences } from "./mail-features";
+
+export type SyncFailure = {
+  kind: "auth" | "access" | "transient" | "message" | "unknown";
+  phase: "auth" | "connect" | "list" | "read" | "parse" | "sync" | "cleanup";
+  code: string;
+  status?: number;
+};
+export type Account = {
+  id: string;
+  email: string;
+  name?: string;
+  provider: Provider;
+  error?: string;
+  syncFailure?: SyncFailure;
+  syncWarning?: SyncFailure;
+  syncStatus?: "queued" | "running";
+};
+export type Category = "important" | "other";
+export type MailAttachment = { id: string; filename: string; contentType: string; size: number; unavailable?: boolean; contentId?: string | null; uploadId?: string; sourceIndex?: number; remotePart?: string; sizeIsEstimate?: boolean };
+export type DraftAttachment = { filename: string; contentType: string } & ({ content: string; id?: never; size?: never } | { id: string; size: number; content?: never });
+export type RuleCondition = { field: "subject" | "body" | "recipient"; contains: string } | { field: "hasAttachment" | "directQuestion" };
+export type DraftContent = {
+  html?: string;
+  invitation?: import("./invitations").Invitation;
+  cc?: string[];
+  bcc?: string[];
+  attachments?: DraftAttachment[];
+  to: string[];
+  subject: string;
+  body: string;
+  inReplyTo?: string;
+  threadId?: string;
+  references?: string[];
+  sendUnknown?: boolean;
+  replyReminderAt?: number;
+};
+export type Draft = DraftContent & {
+  calendarContext?: { eventId: string; revision: number; sourceMailId?: string; sourceFingerprint?: string };
+  id: string;
+  accountId: string;
+  revision: number;
+  updatedAt: number;
+  sendUnknown: boolean;
+};
+export type OutboxStatus = {
+  id: string;
+  accountId: string;
+  sourceDraftId: string;
+  sourceRevision: number;
+  state: "pending" | "submitting" | "sent" | "failed" | "unknown";
+  createdAt: number;
+  updatedAt: number;
+  dueAt: number;
+  scheduledFor?: number;
+  review: boolean;
+  warning?: string;
+};
+export type DraftSummary = Pick<Draft, "id" | "accountId" | "revision" | "updatedAt" | "to" | "cc" | "subject" | "sendUnknown"> & { preview?: string; attachmentCount?: number };
+// Every System One style decision provider speaks the same request and answer
+// shapes; only the URL, the model id and the key differ.
+export type JevProvider = "typesafe" | "vercel" | "openrouter";
+export const jevProviders: Record<
+  JevProvider,
+  { name: string; endpoint: string; model: string; console: string }
+> = {
+  typesafe: {
+    name: "TypeSafe",
+    endpoint: "https://api.typesafe.ai/v1/systemone",
+    model: "jev-latest",
+    console: "Key from console.typesafe.ai",
+  },
+  vercel: {
+    name: "Vercel AI Gateway",
+    endpoint: "https://ai-gateway.vercel.sh/typesafe/v1/systemone",
+    model: "typesafe-ai/jev",
+    console: "Key from the Vercel AI Gateway",
+  },
+  openrouter: {
+    name: "OpenRouter",
+    endpoint: "https://openrouter.ai/api/alpha/decisions",
+    model: "typesafe/jev-1.13",
+    console: "Key from openrouter.ai/keys",
+  },
+};
+export const jevProviderOf = (value?: string): JevProvider =>
+  value === "vercel" || value === "openrouter" ? value : "typesafe";
+
+// Consumer mail hosts, where a favicon would show the provider's logo rather
+// than the sender's, so those senders keep a letter avatar instead.
+export const personalMailDomains = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "msn.com",
+  "yahoo.com",
+  "ymail.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "gmx.com",
+  "gmx.de",
+  "mail.com",
+  "zoho.com",
+  "fastmail.com",
+  "hey.com",
+  "yandex.com",
+  "qq.com",
+  "163.com",
+  "126.com",
+]);
+// Takes a bare host or a full address, since both the sender rows and the
+// logo route need the same answer.
+export function logoDomain(value: string) {
+  const domain = (value.split("@").pop() || "").trim().toLowerCase();
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(domain))
+    return null;
+  return personalMailDomains.has(domain) ? null : domain;
+}
+export type MailImage = { src: string; alt: string; likelyTracking?: true };
+// Local-only: handled mail leaves the Inbox without changing the provider mailbox.
+export type MailHandled = { at: number; by: "you" | "agent" | "autopilot"; agentId?: string; agentName?: string; reason?: string };
+export type Mail = {
+  unsubscribe?: import("./unsubscribe").Unsubscribe;
+  bodyUnavailable?: boolean;
+  invitation?: { status: "ok"; invitation: import("./invitations").Invitation } | { status: "invalid" | "unsupported"; reason: string };
+  direction?: "received" | "sent";
+  inReplyTo?: string;
+  attachments?: MailAttachment[];
+  mailbox?: { path: string; uidValidity: string; uid: number };
+  id: string;
+  accountId: string;
+  remoteId: string;
+  sender: string;
+  address: string;
+  to: string;
+  subject: string;
+  preview: string;
+  body: string;
+  images?: MailImage[];
+  // Undefined means an older cache; null means no supported HTML source.
+  html?: string | null;
+  date: number;
+  unread: boolean;
+  pinned?: boolean;
+  labelIds?: string[];
+  autoLabels?: import("./auto-labels").AutoLabelMatch[];
+  autoLabelsPending?: string[];
+  autoLabelExceptions?: string[];
+  inboxTabOverride?: import("./inbox-tabs").InboxTab | null;
+  category: Category;
+  relevance: 1 | 2 | 3;
+  reason: string;
+  archived: boolean;
+  snoozedUntil: number | null;
+  handled?: MailHandled;
+  messageId?: string;
+  threadId?: string;
+  cc?: string;
+  replyTo?: string;
+  references?: string[];
+};
+// Renderer lists contain envelopes and local classification, never message content.
+export type MailSummary = Pick<Mail,
+  "id" | "accountId" | "remoteId" | "sender" | "address" | "to" | "cc" | "replyTo" |
+  "subject" | "preview" | "date" | "unread" | "pinned" | "labelIds" | "category" |
+  "relevance" | "reason" | "archived" | "snoozedUntil" | "handled" | "messageId" | "threadId" |
+  "references" | "direction" | "inReplyTo" | "mailbox" | "attachments" |
+  "autoLabels" | "autoLabelsPending" | "autoLabelExceptions" | "inboxTabOverride"
+> & { contentVersion: string; inboxTab: import("./inbox-tabs").InboxTab; inboxDecision?: import("./inbox-tabs").InboxDecision };
+// Full values remain accepted by isolated renderer fixtures and internal views.
+export type RendererMail = MailSummary | Mail;
+export type MailBodyResponse = { mail: Mail; contentVersion: string };
+export type MailSearchMatch =
+  | ({ kind: "mail" } & Pick<MailSummary, "id" | "accountId" | "contentVersion">)
+  | ({ kind: "draft" } & DraftSummary);
+export type MailSearchResult = {
+  mailCursor: string;
+  draftToken: string;
+  matches: MailSearchMatch[];
+  error?: string;
+  // True when no exact match existed and the matches allow one typo per word.
+  typos?: boolean;
+};
+// One explicit provider search for one account imports at most this many matches.
+export const providerSearchLimit = 100;
+// Coverage of one provider search. Matches already in the cache count toward
+// `examined` but not `imported`. `narrowed` names operators the provider could
+// not apply exactly; the cached search applies them to the imported mail.
+// `dates` spans the examined matches whose dates are known.
+export type ProviderSearchResult = {
+  accountId: string;
+  source: "gmail" | "microsoft" | "imap";
+  limit: number;
+  examined: number;
+  imported: number;
+  complete: boolean;
+  mailboxes?: ("archive" | "all" | "sent")[];
+  narrowed: ("account:" | "is:pinned" | "body:" | "has:attachment" | "filename:")[];
+  dates?: { oldest: number; newest: number };
+};
+// One IMAP account's folders as the server lists them. `path` is the
+// folder's identity; `role` comes only from SPECIAL-USE flags the server
+// declares, never from a localized name.
+export type ImapFolderRole = "inbox" | "archive" | "all" | "sent" | "drafts" | "trash" | "junk" | "flagged" | "important";
+export type ImapFolder = {
+  path: string;
+  name: string;
+  parent?: string;
+  role?: ImapFolderRole;
+  // False for \Noselect containers.
+  selectable: boolean;
+  // Opening imports its newest mail; Inbox, Sent, Drafts, Trash and Junk have their own views.
+  browsable: boolean;
+  // Mail can be moved here.
+  destination: boolean;
+};
+export const imapFolderLimit = 500;
+export type ImapFolderList = { accountId: string; folders: ImapFolder[]; limit: number; complete: boolean };
+// Opening a folder imports at most this many of its newest emails.
+export const imapFolderBrowseLimit = 50;
+// `elsewhere` counts emails already cached under another identity (for
+// example the same Message-ID in Inbox); `removed` counts cached copies the
+// folder no longer holds.
+export type ImapFolderBrowse = {
+  accountId: string;
+  path: string;
+  limit: number;
+  total: number;
+  examined: number;
+  imported: number;
+  elsewhere: number;
+  removed: number;
+  complete: boolean;
+};
+export type Rule = {
+  createdAt?: number;
+  excludedMailIds?: string[];
+  accountId?: string;
+  condition?: RuleCondition;
+  id: string;
+  sender: string;
+  instruction: string;
+  category: Category;
+  relevance: 1 | 2 | 3;
+  // An explicit Inbox tab; without it, "other" mail is sorted by type.
+  tab?: import("./inbox-tabs").InboxTab;
+  // Set when an assistant created the rule; such rules never demote correspondents.
+  agentId?: string;
+};
+export type MailChanges<T = MailSummary> = {
+  mailCursor: string;
+  mailMode: "snapshot" | "delta";
+  messages: T[];
+  removedMailIds: string[];
+};
+export type StateResponse = Omit<State, "messages"> & MailChanges & { csrf: string };
+export type BootstrapResponse = Omit<StateResponse, keyof MailChanges | "unreadArrivals" | "mailArrivals">;
+
+export type State<T = Mail> = {
+  replyReminderPreferences?: import("./reply-reminders").ReplyReminderPreferences;
+  replyReminders?: import("./reply-reminders").ReplyReminder[];
+  draftCount?: number;
+  draftToken?: string;
+  composePreferences?: ComposePreferences;
+  privacyWords?: import("./privacy").PrivacyWords;
+  unreadArrivals?: number;
+  mailArrivals?: import("./notifications").MailArrival[];
+  historyImports?: import("./history-import").HistoryImportProgress[];
+  accounts: Account[];
+  messages: T[];
+  labels: GmailLabel[];
+  autoLabels?: import("./auto-labels").AutoLabel[];
+  autoLabelRuns?: import("./auto-labels").AutoLabelRun[];
+  rules: Rule[];
+  googleConfigured: boolean;
+  googleSignInOnDesktopOnly?: true;
+  googleClientId: string | null;
+  microsoftConfigured?: boolean;
+  microsoftClientId?: string | null;
+  microsoftTenantId?: string | null;
+  jevConfigured: boolean;
+  jevProvider: JevProvider;
+  inboxAutopilot?: import("./inbox-autopilot").InboxAutopilotSettings;
+  lastSync: number | null;
+  syncing: boolean;
+};
+export type RendererState = State<RendererMail>;
+
+export type GmailLabel = {
+  id: string;
+  accountId: string;
+  name: string;
+  type: "system" | "user";
+};
+
+// What a run of POST /api/logos/sync found across the senders in the store.
+export type LogoSummary = {
+  total: number;
+  found: number;
+  missing: number;
+  failed: number;
+};
+
+export type McpSettings = {
+  enabled: boolean;
+  allowSending: boolean;
+  token: string | null;
+  // The running app's verified loopback endpoint; absent in stored settings.
+  endpoint?: string;
+};
+
+// Only explicit HTTPS URLs on public-looking DNS names can leave the reader.
+export function imageSource(value: string): string | null {
+  if (value.length > 2048 || /[\\\s\u0000-\u001f\u007f]/.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" || url.username || url.password || url.port ||
+      !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(url.hostname) ||
+      /\.(?:localhost|local|internal|home|lan|onion)$/i.test(url.hostname)
+    ) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}

@@ -12,6 +12,7 @@ use url::Url;
 
 use crate::{
     http::middleware::desktop_session,
+    http::web_auth::WebSessions,
     routes,
     store::{Bootstrap, Store, inbox_autopilot},
     wire_json,
@@ -21,6 +22,8 @@ pub struct Settings {
     desktop_token: Arc<RwLock<String>>,
     pub origins: Vec<String>,
     pub csrf: String,
+    pub web_sessions: Arc<WebSessions>,
+    web_hosts: Vec<String>,
     pub app_url: String,
     pub oauth_origin_known: bool,
     pub preview_read_only_config: bool,
@@ -55,12 +58,28 @@ impl Settings {
         {
             origins.push(origin);
         }
+        if let Ok(list) = env::var("EMC2_WEB_ALLOWED_ORIGINS") {
+            for allowed in list.split(',').map(str::trim).filter(|value| !value.is_empty()) {
+                origins.push(allowed.to_owned());
+            }
+        }
+        let web_hosts: Vec<String> = origins
+            .iter()
+            .filter_map(|value| {
+                Url::parse(value)
+                    .ok()
+                    .and_then(|url| url.host_str().map(str::to_owned))
+            })
+            .collect();
+        let web_sessions = Arc::new(WebSessions::from_env_password()?);
         let mut csrf = [0; 32];
         getrandom::fill(&mut csrf).map_err(|_| anyhow::anyhow!("Cannot generate a CSRF token"))?;
         Ok(Self {
             desktop_token: Arc::new(RwLock::new(desktop_token)),
             origins,
             csrf: hex::encode(csrf),
+            web_sessions,
+            web_hosts,
             app_url,
             oauth_origin_known,
             preview_read_only_config: env::var("EMC2_PREVIEW_READ_ONLY_CONFIG").as_deref()
@@ -97,6 +116,11 @@ impl Settings {
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .is_empty()
+    }
+
+    pub fn host_allowed(&self, host: &str) -> bool {
+        matches!(host, "127.0.0.1" | "localhost")
+            || self.web_hosts.iter().any(|allowed| allowed == host)
     }
 
     pub fn matches_desktop_token(&self, candidate: &[u8]) -> bool {

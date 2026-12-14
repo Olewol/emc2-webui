@@ -1,0 +1,805 @@
+/* Shared workspace layout and surfaces. */
+:root {
+  --sidebar: 216px;
+  --rebuild-rail: color-mix(in srgb, var(--surface) 44%, var(--bg));
+  --rebuild-canvas: var(--surface);
+  --app-header-height: 38px;
+}
+:root[data-scheme="light"][data-theme="black"] {
+  --rebuild-canvas: #fdf1f0;
+}
+:root[data-scheme="dark"] { --rebuild-rail: var(--bg); }
+
+/* A source rail and toolbar band divided from the panes by single hairlines. */
+:root:not([data-glass]) .sidebar { background: var(--rebuild-rail); }
+:root:not([data-glass]) :is(.app-main, .app-toolbar, .main-head,
+  .mail-category-bar, .drafts-pane, .work-pane, .contacts-pane) {
+  background: var(--rebuild-canvas);
+}
+.sidebar-head { gap: 10px; padding-inline: 16px; border-bottom: 0; }
+.sidebar-brand { display: inline-flex; min-width: 0; }
+.sidebar-brand img { width: 94px; max-width: 100%; height: 24px; object-fit: contain; object-position: left center; }
+.sidebar-brand .brand-dark, :root[data-scheme="dark"] .sidebar-brand .brand-light { display: none; }
+:root[data-scheme="dark"] .sidebar-brand .brand-dark { display: block; }
+@media (width >= 760px) {
+  .app:not(.desktop) :is(.sidebar-head, .app-toolbar) { height: var(--app-header-height); }
+  .app:not(.desktop) .dialog-backdrop.compose-backdrop { inset: var(--app-header-height) 0 0; padding: 0; }
+  .app:not(.desktop)[data-view="drafts"] .dialog-backdrop.compose-backdrop { padding-top: 42px; }
+}
+.sidebar-content { padding: 6px 12px 16px; }
+.sidebar-primary > .primary-button.new-message:first-of-type {
+  min-height: 38px; height: auto; justify-content: flex-start;
+  gap: 10px; padding: 8px 12px; text-transform: none; border-radius: var(--radius-mark-sm);
+}
+.sidebar-primary > .new-message svg { color: inherit; }
+.drafts-mark { width: 16px; height: 16px; flex-shrink: 0; background: currentColor; mask: center / contain no-repeat; -webkit-mask: center / contain no-repeat; }
+.sidebar-group + .sidebar-group { margin-top: 16px; }
+/* Section labels sit on a 28px track that is also the fold target; the
+   chevron shows on hover, on focus and while folded. */
+.sidebar-heading button { min-height: calc(28px * var(--text-scale, 1)); padding: 0 10px; color: var(--text-3); }
+.sidebar-heading button:hover { color: var(--text-2); }
+.sidebar-group > button { min-height: calc(30px * var(--text-scale, 1)); padding-inline: 10px; gap: 10px; border-radius: var(--radius-control); font-size: calc(13px * var(--text-scale, 1)); }
+/* Disabled rows take --disabled-ink alone, like Settings, instead of also
+   inheriting the global :disabled opacity. */
+.sidebar-group > button:disabled:not(.active) { opacity: 1; color: var(--disabled-ink, var(--text-4)); }
+.sidebar-group > button:disabled:not(.active) > :is(svg, .drafts-mark, .sidebar-count) { color: inherit; }
+/* Selection is a quiet accent wash in the mark shape: visible enough to
+   orient navigation without competing with Compose. */
+.sidebar-group:not(.sidebar-accounts) > button.active { color: var(--accent-soft-ink); font-weight: 600; }
+/* The drafts mark paints with currentColor, so it takes the icons' muted ink. */
+.sidebar-group > button > .drafts-mark { color: var(--text-3); }
+.sidebar-group:not(.sidebar-accounts) > button.active > :is(svg, .drafts-mark) { color: var(--accent-soft-ink); }
+.sidebar-group .sliding-wash {
+  border-radius: var(--radius-mark-sm);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, var(--line));
+}
+/* The account scope's 2px accent tick is a rounded bar inset from the row's
+   top and bottom, so it reads as a marker rather than a border. */
+.sidebar-accounts button.active { box-shadow: none; }
+.sidebar-accounts > button.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.sidebar-accounts > button > :is(svg, .provider-icon) { flex-shrink: 0; }
+.sidebar-name { min-width: 0; }
+.sidebar-account-footer { flex-shrink: 0; width: var(--sidebar); padding: 8px 12px 4px; border-top: 1px solid var(--line); }
+/* The account card's icon aligns to the first text line so a wrapped second
+   line doesn't drop it mid-cell. */
+.sidebar-account-card { display: flex; align-items: flex-start; width: 100%; min-height: 44px; gap: 10px; padding: 4px; border-radius: var(--radius-control); }
+.sidebar-account-card:hover { background: var(--hover); }
+.sidebar-account-avatar { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; margin-top: 1px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--text-3); }
+.sidebar-account-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sidebar-account-text > strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The connected-accounts line may wrap to two lines; the card grows to fit. */
+.sidebar-account-text > span { white-space: normal; overflow-wrap: anywhere; }
+.sidebar-account-text strong { font-weight: 500; font-size: calc(12px * var(--text-scale, 1)); }
+.sidebar-account-text > span { color: var(--text-4); font-size: calc(11px * var(--text-scale, 1)); }
+.sidebar-footer { padding: 0 16px; border-top: 0; }
+.sidebar-footer .sidebar-settings { order: 0; width: 24px; height: 24px; }
+.sidebar-footer .sync { margin-left: 0; margin-right: auto; padding-inline: 0; font-size: calc(11px * var(--text-scale, 1)); }
+
+/* Keep search central, with compact search actions and evenly spaced tool groups. */
+.app-toolbar { padding-inline: var(--select-gutter) 16px; gap: 8px; }
+.app-context { flex: 0 0 auto; min-width: calc(68px * var(--text-scale, 1)); margin-right: 0; font-size: calc(15px * var(--text-scale, 1)); }
+.app-context strong { font-weight: 600; letter-spacing: -0.015em; }
+.app-search-toolbar { justify-content: center; margin-left: 0; gap: 4px; min-width: 0; }
+.app-search-toolbar .search { flex: 0 1 560px; height: 34px; max-width: 560px; min-width: 180px; border-color: var(--line); background: var(--hover); }
+.app-search-toolbar .search > svg { width: calc(15px * var(--text-scale, 1)); height: calc(15px * var(--text-scale, 1)); }
+.app-search-toolbar .search:focus-within { box-shadow: 0 0 0 1px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.search-shortcuts { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.search-shortcuts kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text-3); font-size: calc(10px * var(--text-scale, 1)); line-height: 1.4; }
+.app-toolbar .mail-navigation { margin-left: 2px; gap: 2px; }
+.app-toolbar :is(.icon, .commands-button) { flex-shrink: 0; width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: var(--radius-control); }
+.app-toolbar .icon.on { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.app-toolbar .pane-tools { gap: 4px; }
+.app-toolbar .mail-navigation button { width: 32px; height: 32px; }
+.commands-button { flex-shrink: 0; color: var(--text-2); }
+
+@container (max-width: 900px) {
+  .app-search-toolbar .search { min-width: 120px; }
+}
+:is(.mail-category-bar, .draft-account-tabs, .work-view-tabs) {
+  height: 44px; border-bottom: 1px solid var(--line);
+}
+/* The bar is a size container so the category strip can trade inactive names
+   for icon and count when one row cannot fit. */
+.mail-category-bar { padding-inline: var(--select-gutter) 24px; column-gap: 12px; container-type: inline-size; container-name: category-bar; }
+.mail-category-bar .inbox-tabs, .draft-account-tabs, .head-tools .work-view-tabs { gap: 6px; }
+:is(.mail-category-bar .inbox-tabs, .draft-account-tabs, .head-tools .work-view-tabs) button {
+  min-height: 32px; height: auto; align-self: center; padding-inline: 9px; border-radius: var(--radius-control); font-size: calc(12px * var(--text-scale, 1)); font-weight: 500;
+}
+:is(.mail-category-bar .inbox-tabs, .draft-account-tabs, .head-tools .work-view-tabs) button:hover:not(:disabled) { background: var(--hover); }
+:is(.mail-category-bar .inbox-tabs, .draft-account-tabs, .head-tools .work-view-tabs) :is(button.active, button[aria-pressed="true"]) {
+  color: var(--accent-soft-ink); background: var(--accent-soft);
+}
+.mail-view-head { padding-inline-start: var(--select-gutter); }
+.mail-view-head .rail-actions { flex: 1; margin-left: 0; min-width: 0; }
+.mail-view-head .rail-actions + .head-note { flex: 0 0 auto; margin-left: 8px; }
+.mail-view-head:has(.rail-actions [data-selection="true"]) { height: auto; min-height: 44px; padding-block: 6px; }
+.mail-view-head:has(.rail-actions [data-selection="true"]) .view-summary { display: none; }
+.mail-view-head .rail-triage { width: auto; flex: 1 1 auto; gap: 4px 10px; }
+.mail-view-head .rail-accounts { display: none; }
+.rail-count { color: var(--text-2); font-weight: 600; }
+.rail-tools { gap: 4px; }
+.rail-triage .tool { border: 1px solid transparent; }
+.rail-triage .tool:hover:not(:disabled) { border-color: var(--line-2); }
+/* Selection actions are labelled on wide desktop rails. Near the 900px
+   minimum window they become compact icon buttons, keeping compact organized rows
+   without hiding the operations behind horizontal scrolling. */
+.rail-tools .tool > svg { display: none; }
+@media (max-width: 1100px) {
+  .rail-tools .tool { width: 30px; padding: 0; }
+  .rail-tools .tool > svg { display: block; }
+  .rail-tools .tool-label { display: none; }
+}
+
+.mail-category-bar .inbox-tabs .sliding-wash { display: none; }
+.mail-category-bar .tab-icon { display: inline-flex; }
+.tab-count { border-radius: 6px; }
+
+/* Rows stay flush with the edges of the list and retain their measured slots. */
+:root:not([data-glass]) :is(.list-pane, .workspace .list) { background: var(--rebuild-canvas); }
+/* Rows run edge to edge: hover and selection fills meet both pane edges, and
+   only text keeps an inset. */
+.workspace .list { padding-inline: 0; }
+/* A date heading is a quiet label row closed by one hairline, one step
+   stronger than the row rules, like a Gmail section heading. */
+.mail-window-date .group { padding-inline: var(--row-inset, 16px); border-bottom: 1px solid var(--line-2); cursor: default; }
+/* The sticky date header must cover the row band fully while rows slide
+   under it, so it keeps an opaque canvas. */
+:root:not([data-glass]) .mail-window-date { background: var(--rebuild-canvas); }
+:root:not([data-glass]) .mail-window-date .group { background-color: var(--rebuild-canvas); }
+/* Under glass the date container stays clear: it spans every row of its
+   group. Only the sticky caption blurs the rows that scroll beneath it. */
+:root[data-glass] .mail-window-date { background: transparent; }
+:root[data-glass] .mail-window-date .group { background-color: var(--glass-cover); backdrop-filter: var(--glass-cover-blur); }
+.row, .row.card, .row.card:focus-visible { border-radius: 0; }
+/* Keep the selection gutter stable when the reader hides checkboxes. Card
+   slots share their content-based height with MailListWindow. */
+.mail-window-row > .mail-row { height: 100%; }
+.mail-window-row .row.card { height: 100%; padding: calc(8px * var(--text-scale, 1)) 16px; padding-left: var(--row-gutter, 16px); align-items: center; }
+.row.card :is(.row-line, .row-subject, .row-preview) { line-height: calc(18px * var(--text-scale, 1)); }
+.rail-wait { color: var(--text-2); }
+.row.card .row-text { gap: calc(2px * var(--text-scale, 1)); }
+/* The sender and subject carry the scan order in both list densities. */
+.row.card .row-line strong { font-size: calc(13px * var(--text-scale, 1)); font-weight: 500; color: var(--row-read-ink); }
+.row.card.unread .row-line strong { font-weight: 650; color: var(--text); }
+.row.card .row-subject { font-size: calc(13px * var(--text-scale, 1)); font-weight: 400; color: var(--row-read-ink); }
+.row.card.unread .row-subject { font-weight: 600; color: var(--text); }
+.row.card .row-preview { font-size: calc(12px * var(--text-scale, 1)); color: var(--row-read-preview); }
+.row.card.unread .row-preview { color: var(--text-2); }
+.row.card.unread time { color: var(--text-2); }
+/* With a preview, account and status lead the preview line, each separated by
+   the same middle dot at equal spacing. display:contents keeps every part on
+   the line; center alignment lets meta parts truncate cleanly (overflow:hidden
+   on a baseline-aligned flex item would lift its text ~3px). */
+.row.card .row-preview { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.row.card .row-preview .row-meta { display: contents; }
+/* Account and status keep their natural width, capped at two-fifths of the
+   line each so a long name still truncates; the preview text is the only part
+   that gives way when the line runs out of room. */
+.row.card :is(.row-preview, .row-subject-line) .row-account,
+.row.card :is(.row-preview, .row-subject-line) .row-status { flex: 0 0 auto; min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+/* The status label is plain text here: as an inline-block with hidden
+   overflow its baseline would come from its bottom margin edge, which lifts
+   the status text and its middot off the shared baseline. Inline keeps it on
+   the strut; the status itself caps and ellipsizes, and the status chips'
+   padding still paints on inline display. */
+.row.card :is(.row-preview, .row-subject-line) .row-label { display: inline; }
+/* An 8px space separates the meta parts from the quieter preview text. */
+.row.card .row-preview .row-preview-text { flex: 1 1 0; min-width: 0; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; }
+/* Inline account content reports the name's baseline, not the dot's box. */
+.row.card :is(.row-preview, .row-subject-line) .row-account { display: inline; }
+/* The account dot centers on the shared text line rather than sitting on the
+   name's baseline. */
+.row.card :is(.row-preview, .row-subject-line) .row-account .account-dot { margin-right: 6px; vertical-align: middle; }
+.row.card .row-preview .row-account::after,
+.row.card .row-subject-line .row-account:has(+ .row-status > .row-label)::after { content: "·"; margin-left: 6px; color: var(--text-4); }
+.row.card .row-meta { margin: 0; gap: 8px; line-height: calc(16px * var(--text-scale, 1)); }
+.row.card .row-account { font-size: calc(12px * var(--text-scale, 1)); }
+/* Compact cards are exactly two lines: the sender line, then the subject with
+   the account and status trailing inline in secondary ink. */
+.compact .row.card {
+  padding-top: calc(5px * var(--text-scale, 1));
+  padding-bottom: calc(5px * var(--text-scale, 1));
+}
+.compact .row.card .row-text { gap: calc(1px * var(--text-scale, 1)); }
+.compact .row.card .row-subject-line { display: flex; align-items: center; gap: calc(6px * var(--text-scale, 1)); min-width: 0; white-space: nowrap; }
+.compact .row.card .row-subject-line .row-subject { flex: 1 1 0; min-width: 0; }
+.compact .row.card .row-subject-line .row-meta { display: contents; }
+/* Comfortable cards keep the subject wrapper so density switches preserve
+   focus inside it; the wrapper adds no box of its own. */
+.row.card .row-subject-slot { display: contents; }
+/* An open message gets a filled row and an accent edge. The list cursor
+   before opening uses a neutral fill, and keyboard focus has its own ring. */
+.list .row.selected {
+  background-color: var(--hover); box-shadow: inset 0 0 0 1px var(--line-3);
+}
+.workspace[data-reader-open] .list .row.selected {
+  background-color: var(--selected-card); box-shadow: inset 3px 0 var(--accent);
+}
+.list .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.list .mail-row.bulk-selected > .row { background-color: var(--accent-soft); }
+
+/* The unread card dot badges the sender avatar's lower-right corner. Its ring
+   repaints in the row's own surface — canvas, hover wash or selected fill —
+   so the badge reads in light and dark themes and every row state. */
+.list { --mail-row-bed: var(--rebuild-canvas); }
+:root[data-glass] .list { --mail-row-bed: var(--pane-glass); }
+/* Gmail-style hover starts as a neutral opaque wash. The desktop Zen pass
+   paints that state as an inset pill without changing the measured row box. */
+.list {
+  --row-hover-bed: color-mix(in oklab, var(--text) 4%, var(--mail-row-bed));
+  --row-hover-lift: inset 1px 0 var(--line-2), inset -1px 0 var(--line-2),
+    0 1px 2px rgb(0 0 0 / 0.22), 0 1px 3px 1px rgb(0 0 0 / 0.1);
+}
+.row { --unread-ring: var(--mail-row-bed); }
+.avatar .unread-dot {
+  top: auto;
+  left: auto;
+  right: -2px;
+  bottom: -2px;
+  margin: 0;
+  width: calc(7px * var(--text-scale, 1));
+  height: calc(7px * var(--text-scale, 1));
+  box-shadow: 0 0 0 2px var(--unread-ring, var(--surface));
+}
+.mail-row:hover .row:not(.selected) { --unread-ring: var(--row-hover-bed); }
+.list .row.selected { --unread-ring: var(--hover); }
+.list .mail-row.bulk-selected > .row { --unread-ring: var(--accent-soft); }
+.workspace[data-reader-open] .list .row.selected { --unread-ring: var(--selected-card); }
+
+/* Hover actions replace the date in the row's own wash, as Gmail's do: no
+   floating box, just a short fade so clipped text does not end abruptly. */
+.row-actions { right: 0; padding: 0 8px 0 20px; border: 0; border-radius: 0; box-shadow: none;
+  background: linear-gradient(to right, transparent, var(--row-actions-bed, var(--row-hover-bed)) 16px); }
+/* Only the buttons take the pointer: a click on text showing through the fade
+   or the gaps still reaches the email row. */
+.row-actions { pointer-events: none; }
+.row-actions > * { pointer-events: auto; }
+.mail-row:has(> .row.selected) .row-actions { --row-actions-bed: var(--mail-row-bed); }
+.workspace[data-reader-open] .mail-row:has(> .row.selected) .row-actions { --row-actions-bed: var(--selected-card); }
+.row-actions button { border-radius: var(--radius-control); }
+
+/* The list and reading pane share a baseline and a single divider. */
+.reader-pane { border-left: 1px solid var(--line); }
+:root:not([data-glass]) .reader-head { background: var(--surface); }
+.reader-head { height: 44px; min-height: 44px; padding-inline: 16px; border-bottom: 1px solid var(--line); }
+.reader-head .mail-actions { gap: 6px; }
+.reader-head .mail-actions .tool { width: 32px; padding-inline: 0; justify-content: center; }
+.reader-head .tool-label { display: none; }
+.reader-head .mail-actions .reader-close-hint { width: auto; padding-inline: 6px; }
+.mail-actions .tool { min-height: 32px; border-radius: 6px; }
+.reader-scroll, .full-reading .list { --reader-gutter: clamp(20px, 3vw, 36px); }
+.reader-scroll .message, .full-reading .list .message { padding: 24px var(--reader-gutter, 24px) 36px; }
+.conversation-subject { padding-top: 24px; }
+/* Gmail reading pane: a regular-weight subject, a 40px sender avatar, and
+   everything below the sender line indented to the sender name. */
+:is(.message h1, .conversation-subject) { font-size: calc(22px * var(--text-scale, 1)); font-weight: 400; line-height: 1.3; letter-spacing: 0; }
+.message { --reader-indent: calc(40px + 12px); }
+.message .message-from { margin-block: 20px 12px; padding-bottom: 0; border-bottom: 0; }
+.message-from .avatar { width: 40px; height: 40px; }
+.message > :not(h1, .message-from) { margin-left: var(--reader-indent); }
+@media (max-width: 720px) { .message { --reader-indent: 0px; } }
+.from-line strong { font-size: calc(14px * var(--text-scale, 1)); font-weight: 600; }
+.from-address, .from-to, .message-from time { font-size: calc(12px * var(--text-scale, 1)); }
+.message-from time { max-width: 36%; overflow: hidden; text-overflow: ellipsis; }
+.message-body { line-height: 1.65; }
+.conversation-message:has(.conversation-selected) .conversation-toggle[aria-expanded="false"] { background: var(--selected-card); }
+.reader-secondary-tools { margin-top: 24px; padding-top: 12px; }
+/* One footer row of quiet links, all on one baseline. */
+.reader-secondary-tools { align-items: baseline; gap: 10px 16px; }
+.reader-secondary-tools .link { font-size: calc(12.5px * var(--text-scale, 1)); color: var(--text-2); }
+.reader-secondary-tools .link:hover:not(:disabled),
+.reader-secondary-tools .link:focus-visible { color: var(--accent); }
+/* Gmail's header icons beside the date, and its outlined Reply, Reply all
+   and Forward pills under the message. */
+.message-from .reader-head-actions { display: flex; align-items: center; gap: 2px; margin-left: 8px; color: var(--text-2); }
+.message-from .reader-head-actions .icon { width: 36px; height: 36px; border-radius: 50%; }
+.message-from .reader-head-actions .icon:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.message-from .reader-head-actions .icon[aria-pressed="true"] { color: #f4b400; }
+.message-from .reader-head-actions .icon[aria-pressed="true"] svg path { fill: currentColor; }
+.reader-reply-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 8px; }
+.reader-reply-actions button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 20px 0 16px;
+  border: 1px solid var(--line-3); border-radius: 18px; background: transparent;
+  font-size: calc(14px * var(--text-scale, 1)); font-weight: 500; color: var(--text);
+}
+.reader-reply-actions button:hover:not(:disabled) { background: var(--hover); }
+.reader-reply-actions .reader-forward svg { transform: scaleX(-1); }
+/* Offer times is a link, not a band; its form owns the row when open. */
+.reader-secondary-tools .offer-times { border: 0; padding: 0; margin: 0; }
+.reader-secondary-tools .offer-times:has(.settings-form) { flex-basis: 100%; }
+.reader-empty { background: transparent; }
+.reader-empty .empty-title { color: var(--text); font-size: calc(16px * var(--text-scale, 1)); font-weight: 600; }
+
+/* Saved drafts use the same flush rows and type hierarchy as mail. */
+.draft-tab-bar { height: 44px; }
+.draft-account-tabs { padding-inline: 16px; background: transparent; }
+/* Draft account tabs carry the same leading mark as the Inbox tabs: the
+   mail-stack icon on All and the account's provider mark on each account. */
+.draft-account-tabs button { gap: 7px; }
+.draft-account-tabs button > svg, .draft-account-tabs .provider-icon { width: calc(15px * var(--text-scale, 1)); height: calc(15px * var(--text-scale, 1)); flex-shrink: 0; }
+.draft-account-tabs button > svg { color: var(--accent); }
+.draft-list { padding: 0 0 24px; }
+.draft-list-heading { padding: 10px 24px; color: var(--text-3); }
+.draft-list > ul { gap: 0; }
+.draft-list .draft-row { min-height: 0; padding: 10px 54px 10px 24px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.draft-list .draft-row:hover:not(:disabled) { background: var(--hover); }
+.draft-list .draft-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.draft-row-recipient { font-size: calc(13px * var(--text-scale, 1)); }
+.draft-row-preview, .draft-row-meta { font-size: calc(12px * var(--text-scale, 1)); }
+.compose-dialog .dialog-title { min-height: 48px; flex-shrink: 0; padding: 6px 16px 6px 24px; border-bottom: 1px solid var(--line); }
+.compose-dialog .dialog-title h2 { margin-right: auto; font-size: calc(16px * var(--text-scale, 1)); font-weight: 650; }
+.compose-dialog .compose-envelope { padding-top: 0; }
+.compose-dialog .compose-body { font-size: calc(14px * var(--text-scale, 1)); line-height: 1.6; }
+.compose-dialog .compose-from-row { box-sizing: border-box; min-height: 36px; }
+.compose-dialog .compose-reply-layout > .compose-context { background: var(--hover); }
+.compose-dialog .compose-form :is(textarea, .compose-rich-body) { margin-block: 12px; padding-block: 12px; font-size: calc(15px * var(--text-scale, 1)); line-height: 1.65; }
+.compose-format-tools button:active:not(:disabled) { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.compose-dialog .compose-file-action { font-size: calc(12px * var(--text-scale, 1)); }
+.compose-dialog .compose-footer { border-top: 1px solid var(--line); }
+.compose-save-status { font-size: calc(12px * var(--text-scale, 1)); }
+
+/* Workspace pages use the same quiet dividers and selection as Mail. */
+.work-pane .main-head { height: auto; min-height: 44px; padding-inline: 24px; }
+.work-content { padding: 16px 24px 24px; }
+.work-content > .work-empty, .work-projects > .work-editing > .work-empty { padding: 12px 16px; }
+.work-group { margin-bottom: 12px; }
+.work-group h2 { margin: 0 0 2px; padding: 8px 12px; border-bottom: 1px solid var(--line); color: var(--text-3); font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; }
+.work-group h2 span { font-size: inherit; }
+.work-group .work-row, .project-tasks .work-row { margin-block: 0; padding: 9px 12px; border-radius: var(--radius-control); }
+.work-group .work-row.selected, .project-tasks .work-row.selected { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.today-layout > .work-main, .today-reader { padding: 16px 20px; }
+.work-select { gap: 2px; padding-block: 0; }
+.work-row { gap: 10px; }
+.work-row-complete { margin-top: 3px; }
+.context-label { margin-bottom: 8px; }
+:is(.work-context, .project-context, .agent-review-context) dl { margin-block: 12px; }
+:is(.work-context, .project-context, .agent-review-context) :is(dt, dd) { padding-block: 8px; }
+.project-overview { padding-bottom: 12px; }
+.project-mail { padding-block: 10px; }
+.work-select strong { font-size: calc(13px * var(--text-scale, 1)); font-weight: 500; }
+.work-select .work-meta, :is(.work-context, .project-context, .agent-review-context) :is(p, dl),
+.project-overview p, .project-mail-subject { font-size: calc(12px * var(--text-scale, 1)); }
+:is(.work-context, .project-context, .agent-review-context) h2 { font-size: calc(21px * var(--text-scale, 1)); font-weight: 650; overflow-wrap: anywhere; }
+.work-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { background: var(--surface); border-radius: 8px; }
+.project-overview, .agent-provider-card { border-radius: 14px; }
+
+/* The month navigates dates; the wider event column carries the details. */
+.work-content.work-calendar .work-main { container: calendar-main / inline-size; }
+section.work-calendar[data-layout="month"], .work-layout.has-selection section.work-calendar[data-layout="month"] {
+  display: grid; grid-template-columns: minmax(0, 296px) minmax(0, 1fr); column-gap: 28px;
+}
+.calendar-period h2 { font-size: calc(16px * var(--text-scale, 1)); font-weight: 650; }
+.calendar-grid { width: 100%; max-width: 336px; gap: 3px; border: 0; }
+.calendar-weekday { border: 0; background: none; text-align: center; padding: 6px 0; font-size: calc(10px * var(--text-scale, 1)); font-weight: 400; }
+.calendar-grid button { min-height: 48px; padding: 5px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.calendar-grid [aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); border-color: var(--accent); }
+.calendar-day-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px; width: 100%; }
+.calendar-grid [aria-current="date"] > span.calendar-day-heading { display: flex; justify-content: space-between; min-width: 0; min-height: 0; border-radius: 0; background: none; color: var(--accent); }
+.calendar-day-heading small { padding-inline: 2px; border-radius: 3px; background: var(--selected); color: var(--text-3); font-size: calc(9px * var(--text-scale, 1)); font-weight: 500; }
+.calendar-chips { margin-top: auto; }
+.calendar-chip { padding: 1px 2px; font-size: calc(10px * var(--text-scale, 1)); white-space: normal; overflow-wrap: anywhere; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+section.work-calendar[data-layout="month"] > .calendar-day-title { margin: 10px 0 16px; font-size: calc(16px * var(--text-scale, 1)); }
+.calendar-agenda button { gap: 8px; min-height: 76px; padding: 14px 16px; margin-bottom: 12px; }
+.calendar-agenda strong { font-size: calc(15px * var(--text-scale, 1)); line-height: 1.45; }
+.calendar-agenda .work-meta { font-size: calc(12px * var(--text-scale, 1)); line-height: 1.5; }
+.calendar-agenda time { font-variant-numeric: tabular-nums; color: var(--text-3); }
+@container calendar-main (max-width: 660px) {
+  section.work-calendar[data-layout="month"], .work-layout.has-selection section.work-calendar[data-layout="month"] { display: block; }
+  section.work-calendar[data-layout="month"] > .calendar-day-title { margin-top: 24px; }
+}
+@media (pointer: coarse) {
+  section.work-calendar[data-layout="month"], .work-layout.has-selection section.work-calendar[data-layout="month"] { grid-template-columns: minmax(0, 336px) minmax(0, 1fr); }
+  .calendar-grid button { min-height: 44px; }
+}
+
+/* Contacts and all Settings sections use the same page hierarchy and fields. */
+:root:not([data-glass]) .settings-navigation { background: var(--rebuild-rail); }
+.settings-navigation { padding: 18px 12px; border-inline-end: 1px solid var(--line); }
+.settings-navigation button { min-height: 32px; padding-inline: 12px; border-radius: 8px; }
+.settings-navigation button[aria-current="page"] { background: var(--accent-soft); color: var(--accent-soft-ink); box-shadow: none; }
+.settings-column { padding: 24px 28px 36px; }
+.settings-section-heading { margin-bottom: 20px; }
+.settings h1 { font-size: calc(23px * var(--text-scale, 1)); font-weight: 650; line-height: 1.25; letter-spacing: -.025em; }
+.settings-section-heading p { margin-top: 8px; line-height: 1.55; font-size: calc(13px * var(--text-scale, 1)); }
+.settings .settings-group { border-radius: 12px; background: var(--surface); border-color: var(--line-2); }
+.settings .settings-row { min-height: 44px; }
+.settings :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { background: var(--hover); border-radius: var(--radius-control); }
+.settings .settings-facts > div { min-height: 36px; }
+.settings .theme-preview { border-radius: 6px; }
+.contacts-pane .settings { background: transparent; }
+.dialog:not(.compose-dialog) { border-radius: 14px; box-shadow: var(--edge), var(--shadow-dialog); }
+.mail-menu, .dropdown-menu { border-radius: 12px; }
+:is(button, a, summary, input, select, textarea) { touch-action: manipulation; }
+
+/* The quiet disclosures share the icon set's chevron-right at 12px in muted
+   ink, turning down when open — the same glyph the conversation rows use. */
+:is(.conversation-notes, .compose-attachment-limits, .compose-undo-delay details) > summary {
+  list-style: none;
+}
+:is(.conversation-notes, .compose-attachment-limits, .compose-undo-delay details) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.conversation-notes, .compose-attachment-limits, .compose-undo-delay details) > summary::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 160ms var(--ease-out);
+}
+:is(.conversation-notes[open], .compose-attachment-limits[open], .compose-undo-delay details[open]) > summary::before {
+  transform: rotate(90deg);
+}
+
+/* Desktop keeps native caption space. Phone geometry remains in responsive.css,
+   loaded next; only these new account-card and inset-list pieces need adaptation. */
+@media (width < 760px) {
+  .sidebar-account-footer { width: 100%; }
+  .sidebar-account-card { min-height: 48px; }
+}
+@container (max-width: 680px) {
+  .settings-column { padding: 0 0 32px; }
+}
+
+/* One label voice: section labels and date groups are sentence-case 12px
+   semibold in muted ink, set in the interface face so they read as headings
+   rather than eyebrows. */
+:is(.sidebar-heading button, .settings-rail-label, .settings-section-context,
+  .mail-window-date .group, .list .group) {
+  font-family: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3);
+}
+/* Counts and timestamps are data: tabular numerals in the interface face. */
+:is(.sidebar-count, .tab-count) {
+  font-family: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  background: transparent;
+  color: var(--text-3);
+}
+/* A zero badge recedes to the quietest ink; a real count keeps ink. */
+:is(.sidebar-count, .tab-count)[data-zero] { color: var(--text-4); }
+.inbox-tabs button:not(.active) .tab-count:not([data-zero]) { color: var(--text-3); }
+/* Pill counts sit after the shared tabular-numeral rule so the accent-soft
+   treatment is not overridden. */
+.sidebar-count {
+  min-width: 18px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  text-align: center;
+}
+.row time {
+  font-family: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+/* Gmail list with a persistent left selection rail aligned to Select all.
+   Unread rows sit on a faintly lighter bed in bold, read rows on the canvas.
+   Full-width rows are one line: sender, tags, subject - snippet, date.
+   Side-by-side rows keep sender and date, tags and subject, snippet. The
+   account shows as its colour dot only. */
+.list .mail-row { --avatar-gap: 12px; --row-select-room: calc(30px * var(--text-scale, 1) + 2px); }
+.list .mail-row:not(:has(> .row.card)) { --avatar-size: calc(24px * var(--text-scale, 1)); }
+.list .mail-select { opacity: 1; }
+.list .mail-row > .mail-select, .list .mail-row:has(> .row.card) > .mail-select { left: calc(var(--row-inset, var(--select-gutter)) + 7px * var(--text-scale, 1)); right: auto; }
+.list .mail-row:has(> .mail-select) > .row { padding-left: calc(var(--row-gutter, 16px) + var(--row-select-room)); }
+.list .mail-row:has(> .mail-select) > .row-actions { right: 0; }
+.list .row .row-account { display: inline-flex; align-items: center; }
+.list .row .row-account::after { content: none; }
+.list .row:not(.card) .row-line .row-meta { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; margin: 0 8px 0 0; }
+.list .row.card .row-subject-line .row-meta { display: inline-flex; gap: 6px; margin-right: 6px; }
+.list { --row-unread-bed: color-mix(in oklab, var(--text) 1.5%, var(--mail-row-bed));
+  --row-hover-bed: color-mix(in oklab, var(--text) 4%, var(--mail-row-bed)); }
+.list .row.unread:not(.selected) { background-color: var(--row-unread-bed); }
+.list .row:is(.card, :not(.card)) :is(.row-line strong, .row-subject) { color: var(--text); font-weight: 400; }
+.list .row.unread:is(.card, :not(.card)) :is(.row-line strong, .row-subject, time) { color: var(--text); font-weight: 700; }
+.list .row.card .row-line strong, .list .row.card .row-subject { font-size: calc(14px * var(--text-scale, 1)); }
+.list .row:not(.card) { gap: var(--avatar-gap); padding-left: var(--row-gutter, 16px); }
+.list .row:not(.card) .row-line { gap: 0; align-items: baseline; }
+.list .row:not(.card) .row-line strong { width: 200px; max-width: 28%; margin-right: 24px; font-size: calc(14px * var(--text-scale, 1)); }
+.list .row:not(.card) .row-subject { flex: 0 1 auto; font-size: calc(14px * var(--text-scale, 1)); }
+.list .row:not(.card) .row-line .row-preview { font-size: calc(14px * var(--text-scale, 1)); color: var(--text-3); }
+.list .row:not(.card) .row-line .row-preview:not(:empty)::before { content: "\00a0-\00a0"; }
+.list .row time { color: var(--text-2); font-size: calc(12px * var(--text-scale, 1)); }
+.list .row:not(.card) time { min-width: 56px; }
+
+/* Gmail composer: a compact window docked to the bottom-right corner over
+   the list and reader, which stay visible behind it. It minimizes to its
+   title bar or expands to a centered window. Phones keep the full screen
+   composer. */
+@media (min-width: 761px) {
+  .app .dialog-backdrop:has(> .compose-dialog), .app[data-view] .dialog-backdrop:has(> .compose-dialog) {
+    inset: auto 20px 20px auto;
+    display: block;
+    padding: 0;
+  }
+  .app .dialog.compose-dialog, .app:has(.sidebar.closed) .compose-dialog {
+    width: min(720px, calc(100vw - 40px));
+    height: min(700px, calc(100dvh - 96px));
+    overflow: hidden;
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    box-shadow: 0 8px 10px 1px rgb(0 0 0 / 0.14), 0 3px 14px 2px rgb(0 0 0 / 0.12), 0 5px 5px -3px rgb(0 0 0 / 0.2);
+  }
+  .app .compose-dialog.compose-minimized { width: 320px; height: auto; }
+  .compose-dialog.compose-minimized > .compose-layout { display: none; }
+  .app .dialog-backdrop:has(> .compose-expanded) { inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.4); }
+  .app .compose-dialog.compose-expanded { width: min(1000px, calc(100vw - 96px)); height: calc(100dvh - 96px); border-bottom: 1px solid var(--line-2); border-radius: 8px; }
+  /* The email stays visible behind a docked reply, so the window does not
+     repeat it. */
+  .compose-dialog .compose-context { display: none; }
+  .app:has(.compose-dialog) .draft-list { width: auto; }
+  .compose-dialog .dialog-title {
+    min-height: 40px;
+    gap: 2px;
+    padding: 0 8px 0 16px;
+    background: color-mix(in oklab, var(--text) 8%, var(--surface));
+  }
+  .compose-dialog .dialog-title h2 { flex: 1; font-size: calc(14px * var(--text-scale, 1)); font-weight: 500; }
+  .compose-dialog .dialog-title > .icon { order: 2; }
+  .compose-dialog .dialog-title .icon { width: 28px; height: 28px; border-radius: 4px; color: var(--text-2); }
+  .compose-dialog .dialog-title .icon:hover { background: var(--hover); color: var(--text); }
+  .compose-dialog .compose-envelope { border-radius: 0; background: transparent; }
+  /* Gmail's bottom bar: Send and Send later, formatting and files above it,
+     the save state, then Delete draft at the far end. Close keeps the draft. */
+  .compose-dialog .compose-scroll { display: flex; flex-direction: column; }
+  .compose-dialog .compose-body-scope { display: flex; flex: 1 0 auto; flex-direction: column; min-height: 0; }
+  .compose-dialog .compose-body-scope > :is(.compose-format-tools, .compose-link-controls) { order: 1; }
+  .compose-dialog .compose-scroll > .compose-extras { order: 2; }
+  .compose-dialog .compose-scroll > .compose-toolbar { order: 3; min-height: 32px; }
+  .compose-dialog .compose-format-tools { border-bottom: 0; }
+  .compose-dialog .compose-footer { padding: 8px 12px 8px 16px; border-top: 0; }
+  .compose-dialog .compose-actions { display: flex; align-items: center; gap: 8px; }
+  .compose-dialog .compose-actions > .compose-send { height: 34px; min-height: 34px; padding-inline: 20px; border-radius: var(--radius-mark-sm); font-weight: 600; }
+  .compose-dialog .compose-actions > .compose-schedule { height: 34px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--radius-control); background: transparent; color: var(--text-2); font-weight: 500; }
+  .compose-dialog .compose-actions > .compose-schedule:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  .app .compose-dialog { position: relative; }
+  .app .compose-dialog.compose-resized { position: fixed; z-index: 12; margin: 0; border: 1px solid var(--line-2); border-radius: 14px; }
+  .compose-resize-handle { position: absolute; z-index: 6; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; touch-action: none; }
+  .compose-resize-handle:focus { outline: none; }
+  .compose-resize-n, .compose-resize-s { left: 14px; right: 14px; height: 12px; cursor: ns-resize; }
+  .compose-resize-n { top: 0; }
+  .compose-resize-s { bottom: 0; }
+  .compose-resize-e, .compose-resize-w { top: 14px; bottom: 14px; width: 12px; cursor: ew-resize; }
+  .compose-resize-e { right: 0; }
+  .compose-resize-w { left: 0; }
+  .compose-resize-ne, .compose-resize-nw, .compose-resize-se, .compose-resize-sw { width: 18px; height: 18px; }
+  .compose-resize-ne { top: 0; right: 0; cursor: nesw-resize; }
+  .compose-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
+  .compose-resize-se { right: 0; bottom: 0; cursor: nwse-resize; }
+  .compose-resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+  .compose-dialog.compose-minimized .compose-resize-handle { display: none; }
+
+  .compose-dialog .compose-save-status { margin: 0 auto 0 12px; }
+  .compose-dialog .compose-keep { display: none; }
+  .compose-dialog .compose-discard { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); }
+  .compose-dialog .compose-discard:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  .compose-dialog .compose-discard > span { display: none; }
+  /* A floating window needs its own bed: under glass, mail would show
+     through the composer where it overlaps the list or drafts. */
+  :root[data-glass] .app :is(.dialog.compose-dialog, .compose-dialog .compose-footer) { background: var(--surface); }
+  /* The window floats over the mail, so Glass no longer clips or hides the
+     panes behind it; an inline reply lives inside the reader. */
+  :root[data-glass] .app:has(.compose-dialog) .app-viewport > :is(.mail-view, .work-pane, .settings-pane, .search-help) { clip-path: none; visibility: visible; }
+  :root[data-glass] .app:has(.compose-dialog) .draft-list { visibility: visible; }
+  .app:has(.compose-with-context) .app-viewport > :is(.mail-view, .work-pane, .settings-pane, .search-help),
+  .app:has(.compose-with-context) .draft-list { visibility: visible; }
+  .compose-dialog > .compose-reply-layout { display: flex; flex-direction: column; }
+  /* Notices raised while composing sit at the bottom left, as Gmail's do,
+     clear of Send and Send later. */
+  .compose-backdrop .toast-stack { right: auto; left: 16px; bottom: 16px; }
+}
+
+/* An inline reply sits in the reader under the email it answers. */
+.reader-reply-host { margin: 24px 0 8px; }
+.app .reader-reply-host .dialog-backdrop:has(> .compose-dialog) { position: static; inset: auto; display: block; padding: 0; background: none; }
+.app .reader-reply-host .dialog.compose-dialog {
+  position: static; width: auto; height: auto; min-height: 260px; overflow: visible;
+  border: 0; border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+}
+.app .reader-reply-host .compose-dialog .dialog-title { min-height: 36px; background: transparent; border-bottom: 0; }
+.app .reader-reply-host .compose-dialog .dialog-title h2 { font-size: calc(13px * var(--text-scale, 1)); font-weight: 500; color: var(--text-2); }
+.app .reader-reply-host .compose-dialog .compose-form { overflow: visible; }
+.reader-actions-guard { display: contents; }
+
+/* Quiet premium pass (ADR 0147). One layer over the rules above: fewer marks
+   in the mail list, a measured reading column, and one row grammar in
+   Settings. Row heights still come from the --mail-* tokens. */
+:root { --pin: #f4b400; --reader-measure: 620px; --settings-measure: 780px; }
+:root[data-scheme="light"] { --pin: #b77900; }
+
+/* Mail list: weight and ink carry unread, not a bed, a hairline or bold dates. */
+.list { --row-unread-bed: transparent; --row-hover-lift: none; }
+.list .row::after { content: none; }
+.list .row:is(.card, :not(.card)) :is(.row-line strong, .row-subject) { color: var(--row-read-ink, var(--text-2)); font-weight: 400; }
+.list .row.unread:is(.card, :not(.card)) :is(.row-line strong, .row-subject, time) { color: var(--text); font-weight: 600; }
+.list .row.unread:is(.card, :not(.card)) :is(.row-line .row-subject, .row-subject-slot .row-subject, .row-subject-line .row-subject) { font-weight: 500; }
+.list .row:is(.card, :not(.card)) :is(.row-line time, time) { color: var(--text-3); font-weight: 400; }
+.list .row.unread:is(.card, :not(.card)) :is(.row-line time, time) { color: var(--text-2); font-weight: 400; }
+.list .row.card .row-preview .row-account::after { content: none; }
+.list .row.card .row-preview .row-status:empty { display: none; }
+.list .row:not(.card) .row-line .row-preview, .list .row.card .row-preview { color: var(--row-read-preview, var(--text-3)); }
+.list .row:not(.card) .row-line .row-preview:not(:empty)::before { content: "\00a0\00a0"; }
+/* Subjects share one left edge in full-width rows: the account dot and the
+   status chip trail the snippet, beside the date. */
+.list .row:not(.card) .row-line .row-meta { order: 3; margin: 0 0 0 12px; }
+.list .row:not(.card) .row-line .row-preview { flex: 1 1 0; }
+.list .row .row-label { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text-2); font-size: calc(11px * var(--text-scale, 1)); }
+/* Date headings are captions, not rules. */
+.mail-window-date .group { border-bottom-color: transparent; color: var(--text-4); }
+/* The list cursor is a neutral fill; the open message adds the accent edge. */
+.list .row.selected { background-color: var(--selected); box-shadow: none; --unread-ring: var(--selected); }
+.workspace[data-reader-open] .list .row.selected { box-shadow: inset 2px 0 var(--accent); }
+/* The selection rail stays, at rest in hairline ink. */
+.list .mail-select:not([aria-checked="true"]) { border-color: var(--line-3); background: transparent; transition: border-color 140ms var(--ease-out); }
+.list .mail-row:is(:hover, :focus-within) .mail-select:not([aria-checked="true"]) { border-color: var(--control-edge, var(--text-3)); }
+
+/* Category, draft and work tabs use a quiet active pill; category icons stay monochrome. */
+:is(.mail-category-bar .inbox-tabs, .draft-account-tabs, .head-tools .work-view-tabs) button { color: var(--text-2); }
+:is(.mail-category-bar .inbox-tabs, .draft-account-tabs, .head-tools .work-view-tabs) :is(button.active, button[aria-pressed="true"]) { color: var(--text); background: var(--selected); }
+.inbox-tabs button:not(.active):not(:hover) > svg { opacity: .72; }
+
+/* Reader: subject, sender and body share one measured column, centered once
+   the pane is wider than the measure. */
+.reader-scroll :is(.message, .conversation-subject, .conversation-notes, .conversation-message),
+.full-reading .list :is(.message, .conversation-subject, .conversation-notes, .conversation-message) {
+  box-sizing: border-box; max-width: calc(var(--reader-measure) + 48px + 2 * var(--reader-gutter, 24px)); margin-inline: auto;
+}
+:is(.message h1, .conversation-subject) { font-size: calc(20px * var(--text-scale, 1)); font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+.message-from .avatar { width: 36px; height: 36px; }
+.message { --reader-indent: calc(36px + 12px); }
+.message-body { font-size: calc(15px * var(--text-scale, 1)); line-height: 1.6; }
+.message-from .reader-head-actions .icon { width: 30px; height: 30px; border-radius: var(--radius-control); }
+.message-from .reader-head-actions .icon[aria-pressed="true"] { color: var(--pin); }
+.reader-reply-actions { gap: 8px; }
+.reader-reply-actions button { min-height: 32px; padding: 0 12px 0 10px; border-color: var(--line-2); border-radius: var(--radius-control); font-size: calc(13px * var(--text-scale, 1)); color: var(--text-2); }
+.reader-reply-actions button:hover:not(:disabled) { color: var(--text); border-color: var(--line-3); }
+.reader-head .mail-actions .tool { color: var(--text-2); border-radius: var(--radius-control); }
+.reader-head .mail-actions .tool:hover:not(:disabled) { color: var(--text); }
+.reader-secondary-tools { border-top-color: var(--line); }
+
+/* Settings: 20px section title, sentence-case group headings, one card and
+   row grammar, a neutral rail and a centered measured column. */
+.settings h1 { font-size: calc(20px * var(--text-scale, 1)); font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
+.settings-section-heading { margin-bottom: 20px; }
+.settings-section-heading p { margin-top: 4px; font-size: calc(13px * var(--text-scale, 1)); line-height: 1.5; color: var(--text-3); }
+.settings h2 { margin: 24px 0 8px; font-family: inherit; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-3); }
+.settings .settings-group { border-radius: 10px; border-color: var(--line); }
+.settings .settings-group > :not(:last-child) { border-bottom-color: var(--line); }
+.settings .settings-row { min-height: 44px; padding-block: 8px; }
+.settings .settings-row.stacked { padding-block: 12px; gap: 8px; }
+.settings-navigation button { min-height: 30px; padding: 5px 10px; font-size: calc(13px * var(--text-scale, 1)); color: var(--text-2); }
+.settings-navigation button svg { color: var(--text-3); }
+.settings-navigation button[aria-current="page"] { background: var(--selected); color: var(--text); font-weight: 500; }
+.settings-navigation button[aria-current="page"] svg { color: var(--text); }
+.settings-dialog .settings { grid-template-columns: 216px minmax(0, 1fr); }
+.settings-dialog .settings-column { max-width: none; padding: 28px max(32px, calc((100% - var(--settings-measure)) / 2)) 40px; }
+.app .dialog.settings-dialog { width: min(1120px, calc(100vw - 64px)); }
+.settings-dialog > .dialog-title { padding-block: 10px; }
+.settings-dialog > .dialog-title h2 { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; color: var(--text-2); }
+.settings .segmented { border-radius: var(--radius-control); }
+.settings .segmented button.active { color: var(--text); background: var(--selected); }
+/* Only the destructive account action warns on hover. */
+.account-row .link:hover:not(:disabled) { color: var(--text); }
+.account-row .link:last-of-type:hover:not(:disabled) { color: var(--danger); }
+/* Shortcut editor: each group is a card; a row shows one key cap, and the
+   sequence control appears on hover or keyboard focus. */
+.settings [data-interaction-settings] .interaction-opening { padding-bottom: 16px; margin-bottom: 8px; }
+.interaction-shortcuts-heading { margin-top: 28px; }
+.interaction-shortcut-groups { margin-top: 12px; gap: 16px; }
+.interaction-shortcut-group { padding: 4px 16px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.interaction-shortcut-group h3 { margin: 0; padding: 10px 0 4px; font-weight: 600; }
+.settings .interaction-shortcut-group .settings-row { min-height: 38px; padding: 4px 0; }
+.interaction-shortcut-group input { height: 24px; border-radius: 6px; background: var(--hover); border-color: var(--line-2); }
+.shortcut-capture .button { min-height: 24px; padding: 2px 6px; border-color: transparent; background: transparent; color: var(--text-3); }
+@media (hover: hover) and (pointer: fine) {
+  .interaction-shortcut-group .settings-row:not(:hover):not(:focus-within) .shortcut-capture .button { opacity: 0; }
+}
+
+/* Section panes: one centered, borderless empty state; Settings cards keep theirs. */
+.empty-state { border-color: transparent; background: transparent; }
+.today-content > .work-editing > .empty-state { margin-block: auto; }
+.agent-proposals > .empty-state:only-child { min-height: clamp(320px, 58vh, 620px); justify-content: center; margin-block: auto; }
+.contacts-pane .settings { grid-template-rows: 1fr; }
+.contacts-pane .settings-column { display: flex; flex-direction: column; }
+.contacts-pane .settings-column > section:has(.settings-group > .empty-state) { flex: 1; display: flex; flex-direction: column; }
+.contacts-pane .settings-column > section:has(.settings-group > .empty-state) .settings-group { flex: 1; display: grid; align-content: center; }
+/* Settings already titles the assistants list in its group label. */
+.settings .agent-section-heading:not(:has(p)) { display: none; }
+.empty-state-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--selected); color: var(--text-2); }
+.empty-state-title { font-weight: 600; }
+.draft-list .draft-row { border-bottom-color: transparent; }
+
+/* Reader toolbar hierarchy (ADR 0147): triage and Reply stay visible; the
+   remaining actions sit in one "More email actions" group. Labelled toolbars
+   show the group inline; compact reader toolbars present it as a menu. */
+.mail-actions-more, .mail-actions-overflow { display: contents; }
+.mail-actions-more-toggle { display: none; }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-more { position: relative; display: flex; align-items: center; }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-more-toggle { display: inline-flex; align-items: center; width: 32px; padding-inline: 0; }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-more-toggle[aria-expanded="true"] { background: var(--selected); color: var(--text); }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-overflow {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0;
+  display: flex; flex-direction: column; min-width: 208px; padding: 4px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--raised, var(--surface)); box-shadow: 0 12px 32px rgba(0, 0, 0, .32);
+  visibility: hidden; opacity: 0; transform: translateY(-2px);
+  transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out), visibility 0s linear 120ms;
+}
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-more[data-open] .mail-actions-overflow { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-overflow .tool-group { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; margin: 0; padding: 0; border: 0; }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-overflow .tool-group + .tool-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions .mail-actions-overflow .tool {
+  width: 100%; height: 32px; justify-content: flex-start; gap: 10px; padding-inline: 8px;
+  font-size: calc(13px * var(--text-scale, 1)); color: var(--text);
+}
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions .mail-actions-overflow .tool:disabled { color: var(--text-4); }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions .mail-actions-overflow .tool-label { display: inline; }
+:is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions .mail-actions-overflow .tool[aria-pressed="true"] { color: var(--accent-soft-ink, var(--accent)); }
+.reader-head, .reader-head .mail-actions { overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .mail-actions-overflow { transition: none !important; } }
+
+/* Split cards are two lines (ADR 0147): sender, account and date; then the
+   subject with a quiet trailing preview. Height is --mail-card-base alone. */
+.list .row.card .row-subject-slot { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.list .row.card .row-subject-slot .row-subject { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.list .row.card .row-subject-slot .row-preview { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(13px * var(--text-scale, 1)); }
+.list .row.card .row-subject-slot .row-preview-text { margin: 0; }
+.list .row.card .row-line .row-meta { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 6px; margin: 0 0 0 auto; }
+.list .row.card .row-line .row-meta + time { margin-left: 8px; }
+.list .row.card .row-line .row-meta .row-status:empty { display: none; }
+.list .row.card .row-line .row-account::after { content: none; }
+.list .row.card .row-line .row-account .account-dot { margin: 0; vertical-align: middle; }
+.list .row.card .row-line strong { flex: 0 1 auto; min-width: 0; }
+/* Reader navigation sits with Close at the trailing edge. */
+.reader-head .mail-actions .reader-navigation { margin-left: auto; padding-left: 0; border-left: 0; }
+.reader-head .mail-actions .reader-navigation + .reader-close-hint { margin-left: 0; }
+.list .row.card .row-line time { min-width: calc(28px * var(--text-scale, 1)); text-align: right; }
+.list .row.card .row-subject-slot .row-subject { max-width: 72%; }
+
+/* Pane headers share one action grammar: quiet text actions, then at most one
+   outlined primary at the trailing edge. */
+.work-controls { gap: 4px; }
+.work-controls > button { min-height: 30px; height: 30px; padding: 0 10px; font-size: calc(12px * var(--text-scale, 1)); }
+.work-controls > button:not(.button) { color: var(--text-2); }
+.work-controls > button:not(.button):hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.head-tools .work-controls > .button { order: 1; margin-left: 4px; }
+.draft-list .draft-row:hover { background: var(--hover); }
+/* On phones the toggle sits past mid-screen, so the menu opens toward the leading edge. */
+@media (max-width: 760px) {
+  :is(.reader-head, .full-reading[data-reader-toolbar="compact"]) .mail-actions-overflow { left: auto; right: 0; max-width: calc(100vw - 16px); }
+}
+
+/* Contacts is a working list, not a settings form: rows use the same flush
+   divider grammar as Projects instead of a tinted rounded card. */
+.contacts-pane .settings-group { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.contacts-pane .settings-group > * { margin-inline: 0; }
+.contacts-pane .settings-group > .empty-state { border-bottom: 0; }
