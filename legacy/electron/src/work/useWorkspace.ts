@@ -24,9 +24,15 @@ export function useWorkspace(api: Api, enabled = true) {
     if (read.current) return read.current;
     setRefreshing(true);
     read.current = (async () => {
-      try {
+      const readOnce = async () => {
         const value = await api<Workspace>("/workspace");
         if (![value.commitments, value.projects, value.decisions, value.coverage, value.proposals].every(Array.isArray)) throw new Error();
+        return value;
+      };
+      try {
+        let value: Workspace;
+        try { value = await readOnce(); }
+        catch { await new Promise((resolve) => setTimeout(resolve, 800)); value = await readOnce(); }
         if (!live.current) return false;
         setWorkspace(value); setLoaded(true); setStale(false); setError(""); unsafe.current = false;
         return true;

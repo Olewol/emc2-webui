@@ -1,0 +1,1 @@
+Reduced transient browser toasts during mail sync: sync admission and send-guard failures now retry or stay silent, and workspace/conversation loads retry once before showing stale errors. Phone access settings in the browser now explain opening the same address on the phone instead of the desktop pairing flow.

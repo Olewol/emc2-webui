@@ -66,12 +66,21 @@ export function ConversationReader({ mail, gmail, api, busy, onChanged, onSelect
     const controller = new AbortController();
     active.current = true;
     const request = ++generation.current;
-    void api<Conversation>(`/messages/${encodeURIComponent(mail.id)}/conversation`, "GET", undefined, controller.signal)
-      .then(value => {
+    void (async () => {
+      const attempt = async () => {
+        const value = await api<Conversation>(`/messages/${encodeURIComponent(mail.id)}/conversation`, "GET", undefined, controller.signal);
         if (controller.signal.aborted || request !== generation.current) return;
         if (validConversation(value, mail.accountId)) setConversation(value); else setError("Cached conversation could not be loaded.");
-      })
-      .catch(() => { if (!controller.signal.aborted && request === generation.current) setError("Cached conversation could not be loaded."); });
+      };
+      try { await attempt(); }
+      catch {
+        if (controller.signal.aborted || request !== generation.current) return;
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        if (controller.signal.aborted || request !== generation.current) return;
+        try { await attempt(); }
+        catch { if (!controller.signal.aborted && request === generation.current) setError("Cached conversation could not be loaded."); }
+      }
+    })();
     return () => { active.current = false; controller.abort(); };
   }, [mail.id, mail.accountId, api]);
   const fetchRest = async () => {

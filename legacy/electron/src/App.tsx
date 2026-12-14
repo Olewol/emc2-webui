@@ -7,7 +7,6 @@ import { SearchToolbar } from "./shell/SearchToolbar";
 import { useSavedViews, type SavedViewEdit } from "./saved-views";
 import { movePinnedView, readInboxPreferences, saveInboxPreferences, type InboxPreferencesChange } from "./inbox-preferences";
 import type { SavedViewDefinition } from "../shared/saved-views";
-import { mailNotice } from "../shared/notifications";
 import { readNotifications, saveNotifications } from "./notifications";
 import {
   useCallback,
@@ -585,13 +584,13 @@ export function App() {
       const result = await api<{ errors: string[] }>("/sync", "POST");
       if (result.errors.length) setNotice(result.errors.join("\n"));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Sync failed.");
+      if (!(error instanceof ApiError && error.status >= 500)) setNotice(error instanceof Error ? error.message : "Sync failed.");
     } finally {
       syncLock.current = false;
       try { await reload(); }
       catch (error) {
         setSyncing(false);
-        setNotice(error instanceof Error ? error.message : "Sync failed.");
+        if (!(error instanceof ApiError && error.status >= 500)) setNotice(error instanceof Error ? error.message : "Sync failed.");
       }
     }
   }, [api, reload]);
@@ -602,7 +601,7 @@ export function App() {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try { await reload(); }
-      catch (error) { if (!stopped && syncing && !(error instanceof ApiError && error.status >= 500)) setNotice(error instanceof Error ? error.message : "Sync failed."); }
+      catch (error) { if (!stopped && syncing && !(error instanceof ApiError && error.status >= 500)) if (!(error instanceof ApiError && error.status >= 500)) setNotice(error instanceof Error ? error.message : "Sync failed."); }
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     timer = setTimeout(() => void poll(), 1000);
@@ -837,7 +836,11 @@ export function App() {
   ).length;
   const executeAction = async <T,>(task: () => Promise<T>, success?: string, localUndo?: (result: T) => LocalMailUndo | undefined) => {
     try {
-      const result = await task();
+      const result = await task().catch(async (error: unknown) => {
+        if (!(error instanceof Error) || !error.message.includes("Wait for the current send to finish.")) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return task();
+      });
       const undo = localUndo?.(result);
       if (undo) setLastUndo(undo);
       if (success) {
@@ -893,7 +896,12 @@ export function App() {
     if (mail.direction === "sent" || bulkBatch.has(mail) || mailMutations.has(mail)) return;
     void markMailRead(mail, pendingReads.current, async () => {
       setReading(new Set(pendingReads.current));
-      await api(`/messages/${encodeURIComponent(mail.id)}`, "PATCH", { action: "read" });
+      const patchRead = () => api(`/messages/${encodeURIComponent(mail.id)}`, "PATCH", { action: "read" });
+      await patchRead().catch(async (error: unknown) => {
+        if (!(error instanceof Error) || !error.message.includes("Wait for the current send to finish.")) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await patchRead();
+      });
       // Ignore state snapshots requested before the provider confirmed this read.
       ++loadRevision.current;
       setState((current) => ({ ...current, messages: current.messages.map((message) =>

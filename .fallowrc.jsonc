@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  // Fork web frontend only: entry points are the Vite app, its config, the
+  // /auth passkey bundle source, and the pdf-assets vite plugin. Test and
+  // fixture files are excluded because they import the deleted Node server
+  // (legacy/electron/server) and are not part of the production build
+  // (see tsconfig.json exclude in tsconfig.json).
+  "entry": [
+    "legacy/electron/src/main.tsx",
+    "legacy/electron/src/phone-auth.ts",
+    "legacy/electron/vite.config.ts",
+    "scripts/pdf-assets.ts"
+  ],
+  "ignorePatterns": [
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*fixture*.ts",
+    "**/*fixture*.tsx",
+    "website/**",
+    "desktop/**",
+    "android/**",
+    "server-rs/**"
+  ],
+  "rules": {
+    "unused-files": "warn",
+    "unused-exports": "warn",
+    "unused-types": "warn",
+    "unresolved-imports": "warn",
+    "circular-dependencies": "warn"
+  }
+}

@@ -97,6 +97,22 @@ set -a; . ./.pilot/web.env; set +a
   middleware JSON conversion (router-level responses); the frontend
   `api()` helper parses bodies safely and surfaces a readable
   `Request failed (405)` error instead of a JSON SyntaxError.
+- Code-quality tooling (added 2026-12-14): Alibaba Open Code Review CLI
+  (`ocr` v1.14.12, delegation mode — host agent reviews per OCR rules;
+  delegate skill installed at user level in `~/.config/opencode/skills/`),
+  Fallow 3.58 (`fallow`/`fallow-review` skills user-level; repo config
+  `.fallowrc.jsonc`, devDependency + `npm run lint:fallow`), OxLint 1.97
+  (devDependency + `npm run lint:oxlint`), and the rustup `clippy`
+  component. Baselines on the restored legacy frontend (warn-level, not
+  regressions): fallow dead-code 147 issues (92 unused exports, 48 types,
+  3 class members, 1 duplicate export pair, 2 import cycles, 1 unused
+  component prop — largely shared exports only the deleted Node server
+  and tests consumed); oxlint ~33 warnings in legacy code (0 in fork-edited
+  files after removing one unused import); clippy 22 warnings, all in
+  upstream files (0 in fork-authored files). Not installed on the pilot
+  host (checked): semgrep, gitleaks, zizmor, actionlint, shellcheck,
+  cargo-audit. Native OCR mode (own LLM provider) was not configured;
+  delegation mode was used.
 - Verification on the pilot host (Fleet bounded wrapper unavailable there:
   `FLEET_BIN` unset, no `fleet` binary found): `cargo check` and
   `cargo build -j 1`, `cargo test --locked -j 1 --manifest-path

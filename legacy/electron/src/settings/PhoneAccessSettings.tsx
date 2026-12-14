@@ -11,6 +11,7 @@ export function PhoneAccessSettings({ api, desktop = false, onCopied }: { api: A
   const [busy, setBusy] = useState(true);
   const [error, setError] = useFeedbackState();
   useEffect(() => {
+    if (!desktop) { setBusy(false); return; }
     let active = true;
     void api<PhoneAccessStatus>("/phone-access").then((value) => { if (active) setStatus(value); })
       .catch(() => { if (active) setError("Could not check phone access. Refresh to try again."); })
@@ -32,6 +33,13 @@ export function PhoneAccessSettings({ api, desktop = false, onCopied }: { api: A
       setError("Phone access could not be confirmed. Refresh to check its status on the host.");
     } finally { setBusy(false); }
   };
+  if (!desktop) {
+    return <section>
+      <h2>Private browser access</h2>
+      <p className="note">You are already using Emc² in a browser. Open this same address on your phone while both devices are on Tailscale and sign in with your passphrase — no pairing needed.</p>
+      <p className="note">Phone pairing (QR/passkey) is only for opening the desktop app's inbox from a phone.</p>
+    </section>;
+  }
   return <><section aria-busy={busy}>
     <h2>Private browser access</h2>
     {desktop && <p className="note">Open this desktop inbox and its saved drafts from a paired phone. Keep Emc² running; quitting makes the inbox unavailable until you reopen it.</p>}
