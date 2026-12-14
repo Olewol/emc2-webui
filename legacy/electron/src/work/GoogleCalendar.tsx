@@ -1,5 +1,5 @@
 import { Notice, useFeedbackState } from "../ui/Toasts";
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import type { RendererState as State } from "../../shared/types";
 import type { CalendarEvents } from "./events";
 import { monthRange } from "./events";

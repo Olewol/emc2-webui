@@ -148,7 +148,22 @@ pub async fn mail_state(
         .map(|(_, value)| value.into_owned())
         .filter(|_| cursors.next().is_none());
     match tokio::task::spawn_blocking(move || {
-        let state = store.mail_state(cursor.as_deref())?;
+        // Sync writes can invalidate a read version mid-snapshot; retry
+        // briefly instead of failing the poll that triggered the read.
+        let mut attempts = 0;
+        let state = loop {
+            match store.mail_state(cursor.as_deref()) {
+                Ok(state) => break state,
+                Err(error)
+                    if attempts < 4
+                        && error.to_string().contains("Mail changed during read") =>
+                {
+                    attempts += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                }
+                Err(error) => return Err(error),
+            }
+        };
         let mut status = settings.bootstrap(state.status)?;
         dispatch.events.state(&store, &mut status)?;
         status["mailCursor"] = Value::String(state.cursor);

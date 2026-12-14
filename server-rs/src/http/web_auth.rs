@@ -347,9 +347,31 @@ async fn login_submit(settings: Inject<Settings>, request: Request) -> Response 
         .with_header("set-cookie", cookie)
 }
 
+fn build_id() -> Option<String> {
+    let directory = std::env::var("MAIL_STATIC_DIR")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "dist".into());
+    let html = std::fs::read_to_string(std::path::Path::new(&directory).join("index.html")).ok()?;
+    let marker = "emc2-build\" content=\"";
+    let start = html.find(marker)? + marker.len();
+    let id = html.get(start..start + 64)?;
+    if id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && html[start + 64..].starts_with('"')
+    {
+        Some(id.to_owned())
+    } else {
+        None
+    }
+}
+
 async fn session_status(settings: Inject<Settings>, request: Request) -> Response {
     let admitted = settings.web_sessions.enabled() && session_valid(&settings, &request, false);
-    json_body(json!({ "authenticated": admitted }).to_string())
+    let mut response = json_body(json!({ "authenticated": admitted }).to_string());
+    if admitted && let Some(id) = build_id() {
+        response = response.with_header("x-emc2-build", id);
+    }
+    response
 }
 
 #[cfg(test)]

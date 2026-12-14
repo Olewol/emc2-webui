@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["dist/**", "node_modules/**", "server-rs/**", "desktop/**", "android/**", "website/**"],
+  "overrides": [
+    {
+      "files": [
+        "legacy/electron/shared/types.ts",
+        "legacy/electron/shared/notifications.ts",
+        "legacy/electron/shared/compose-content.ts",
+        "legacy/electron/shared/notification-policy.ts",
+        "legacy/electron/shared/mail-search.ts",
+        "legacy/electron/shared/unsubscribe.ts",
+        "legacy/electron/shared/mail-content.ts",
+        "legacy/electron/src/compose/ComposePanel.tsx"
+      ],
+      "rules": {
+        "no-control-regex": "off"
+      }
+    },
+    {
+      "files": [
+        "legacy/electron/src/appearance.ts",
+        "legacy/electron/src/themes.ts",
+        "legacy/electron/shared/privacy.ts"
+      ],
+      "rules": {
+        "no-useless-spread": "off"
+      }
+    },
+    {
+      "files": [
+        "legacy/electron/shared/privacy.ts",
+        "legacy/electron/src/interaction.ts"
+      ],
+      "rules": {
+        "no-useless-escape": "off"
+      }
+    },
+    {
+      "files": ["legacy/electron/shared/mail-content.ts"],
+      "rules": {
+        "no-new-array": "off"
+      }
+    }
+  ]
+}

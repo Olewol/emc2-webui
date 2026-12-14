@@ -25,7 +25,7 @@ export async function startAgent(api: Api, grant: AgentGrant): Promise<{ queued:
   return api<{ queued: number }>(`${route}/scan`, "POST", {});
 }
 // The user's per-assistant switch for preparing replies to new mail.
-export function AgentAutomation({ grant, api, disabled, reload, mcpEnabled }: { grant: AgentGrant; api: Api; disabled: boolean; reload: number; mcpEnabled: boolean }) {
+export function AgentAutomation({ grant, api, disabled, reload, mcpEnabled: _mcpEnabled }: { grant: AgentGrant; api: Api; disabled: boolean; reload: number; mcpEnabled: boolean }) {
   const scopeLabel = useId();
   const route = automationRoute(grant);
   const [loaded, setLoaded] = useState(false);

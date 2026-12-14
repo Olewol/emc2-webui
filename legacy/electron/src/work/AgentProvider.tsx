@@ -12,7 +12,7 @@ import { SourceSelect } from "./Workbench";
 import { automationDefaults, automationRoute } from "./AgentAutomation";
 import type { AgentAutomationSettings } from "../../shared/agent-provider";
 
-export function AgentProvider({ grant, state, api, mcpEnabled, disabled, onPrepared, onKeyChanged }: {
+export function AgentProvider({ grant, state, api, mcpEnabled: _mcpEnabled, disabled, onPrepared, onKeyChanged }: {
   grant: AgentGrant; state: State; api: Api; mcpEnabled: boolean; disabled: boolean; onPrepared: () => Promise<unknown>; onKeyChanged?: () => void;
 }) {
   const providerLabel = useId();

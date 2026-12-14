@@ -45,7 +45,7 @@ function placementReason(decision: InboxDecision, autoLabel?: string, teachRule?
  * An opened email: subject, then one sender line with the recipient beneath
  * and the date at the right, Gmail labels, and the body with its image consent.
  */
-function SingleReader({ mail, provider, labels, busy, isMutationPending, api, onLabels, decision, onCorrectPlacement, onRemoveAutoLabel, onMenu, onMenuKey, onOpen, onChanged, onReply, onReplyAll, onForward, onPin, replyHostId, onReplyHost, onOpenDraft, onUnsnooze, onUnhandle, onChangeTime, onReviewingUnsubscribe, state, actionTarget = true, fromMeta, paper }: {
+function SingleReader({ mail, provider, labels, busy, isMutationPending, api, onLabels, decision, onCorrectPlacement, onRemoveAutoLabel, onMenu, onMenuKey, onChanged, onReply, onReplyAll, onForward, onPin, replyHostId, onReplyHost, onOpenDraft, onUnsnooze, onUnhandle, onChangeTime, onReviewingUnsubscribe, state, actionTarget = true, fromMeta, paper }: {
   mail: Mail;
   state?: State;
   actionTarget?: boolean;

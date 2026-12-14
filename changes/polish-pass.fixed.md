@@ -1,0 +1,1 @@
+Polished the browser host: mail-state reads retry briefly during sync writes, the session endpoint reports the frontend build id for update prompts, failed session checks show the unlock link, and production lint findings in fork-touched files are cleaned up.

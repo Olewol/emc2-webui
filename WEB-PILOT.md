@@ -107,9 +107,9 @@ set -a; . ./.pilot/web.env; set +a
   regressions): fallow dead-code 147 issues (92 unused exports, 48 types,
   3 class members, 1 duplicate export pair, 2 import cycles, 1 unused
   component prop — largely shared exports only the deleted Node server
-  and tests consumed); oxlint ~33 warnings in legacy code (0 in fork-edited
-  files after removing one unused import); clippy 22 warnings, all in
-  upstream files (0 in fork-authored files). Not installed on the pilot
+  and tests consumed); oxlint production files clean after documented
+  overrides for intentional patterns (11 warnings remain in test files);
+  clippy 21 warnings, all in upstream files (0 in fork-authored files). Not installed on the pilot
   host (checked): semgrep, gitleaks, zizmor, actionlint, shellcheck,
   cargo-audit. Native OCR mode (own LLM provider) was not configured;
   delegation mode was used.

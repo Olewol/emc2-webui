@@ -41,7 +41,7 @@ mod workspace_backup;
 mod workspace_edits;
 
 use std::{
-    io::{BufRead, Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{IpAddr, Ipv4Addr},
     sync::{
         Arc, RwLock,
@@ -115,7 +115,7 @@ fn parse_bind_addr(value: &str) -> Result<IpAddr> {
 }
 
 fn read_parent_online(input: impl Read, online: &AtomicBool) {
-    for byte in input.bytes().map_while(|byte| byte.ok()) {
+    for byte in BufReader::new(input).bytes().map_while(|byte| byte.ok()) {
         match byte {
             b'0' => online.store(false, Ordering::SeqCst),
             b'1' => online.store(true, Ordering::SeqCst),

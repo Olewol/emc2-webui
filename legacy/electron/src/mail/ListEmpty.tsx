@@ -3,7 +3,7 @@ import { ArrowRight } from "../ui/icons";
 const skeletonRows = Array.from({ length: 8 }, (_, index) => index);
 
 /** What an empty mail list says: loading, no accounts, no matches or nothing in this view. */
-export function ListEmpty({ loaded, hasAccounts, filtered, title, body, viewName, syncing, searching = false, searchPending = false, includesDrafts = false, loadError, clearName, onRetry, onConnect, onReset, onSync, onWiden, widenLabel }: {
+export function ListEmpty({ loaded, hasAccounts, filtered, title, body, viewName: _viewName, syncing, searching = false, searchPending = false, includesDrafts = false, loadError, clearName, onRetry, onConnect, onReset, onSync, onWiden, widenLabel }: {
   onWiden?: () => void;
   widenLabel?: string;
   loaded: boolean;

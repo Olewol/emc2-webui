@@ -22,7 +22,7 @@ export function BrowserSession({ children }: { children: ReactNode }) {
       try {
         const response = await fetch("/auth/session", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
         if (!response.ok) {
-          if (!disposed && current === revision) { setVisible(false); setReconnecting(true); }
+          if (!disposed && current === revision) { setVisible(false); setReconnecting(response.status !== 401 && response.status !== 403); }
           return;
         }
         const state = await response.json() as { authenticated?: boolean };
