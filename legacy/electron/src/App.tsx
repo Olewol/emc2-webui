@@ -466,7 +466,13 @@ export function App() {
           body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body),
         });
         if (res.status === 401 && !window.desktop) window.dispatchEvent(new Event("emc2-browser-locked"));
-        const data = (await res.json()) as T & { error?: string; state?: string; sendUnknown?: boolean; results?: { status?: string }[] };
+        const text = await res.text();
+        let data: T & { error?: string; state?: string; sendUnknown?: boolean; results?: { status?: string }[] };
+        try {
+          data = JSON.parse(text) as typeof data;
+        } catch {
+          throw new ApiError(res.status, res.status === 404 ? "Not found." : `Request failed (${res.status}). Try again.`);
+        }
         if (writing && (data?.state === "unknown" || data?.sendUnknown === true ||
           Array.isArray(data?.results) && data.results.some(result => result?.status === "unknown"))) browserWrites.current.uncertain = true;
         if (!res.ok) throw new ApiError(res.status, data.error || "Request failed. Try again.");
@@ -537,6 +543,8 @@ export function App() {
       data = await api<StateResponse>(mailCursor.current ? `/state?mailCursor=${encodeURIComponent(mailCursor.current)}` : "/state", "GET", undefined, signal);
     } catch (error) {
       if (!signal?.aborted) {
+        // A stale or rejected cursor must not loop: the next reload is a full snapshot.
+        mailCursor.current = undefined;
         setMailLoadError("Cached mail could not be loaded. Retry to check your mail.");
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           csrf.current = ""; mailCursor.current = undefined; arrivals.current = undefined;
@@ -594,7 +602,7 @@ export function App() {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try { await reload(); }
-      catch (error) { if (!stopped && syncing) setNotice(error instanceof Error ? error.message : "Sync failed."); }
+      catch (error) { if (!stopped && syncing && !(error instanceof ApiError && error.status >= 500)) setNotice(error instanceof Error ? error.message : "Sync failed."); }
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     timer = setTimeout(() => void poll(), 1000);
@@ -634,7 +642,7 @@ export function App() {
     const refresh = () => {
       if (document.visibilityState === "hidden") return;
       void reload().catch((error: unknown) => {
-        if (!disposed) setNotice(error instanceof Error ? error.message : "Inbox refresh failed. Try again.");
+        if (!disposed && !(error instanceof ApiError && error.status >= 500)) setNotice(error instanceof Error ? error.message : "Inbox refresh failed. Try again.");
       });
     };
     window.addEventListener("focus", refresh);

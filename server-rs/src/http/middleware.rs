@@ -54,10 +54,44 @@ pub async fn desktop_session(settings: Inject<Settings>, request: Request, next:
     } else {
         next.run(request).await
     };
+    let response = json_error_response(response, api);
     if is_logo && response.headers().contains_key("cache-control") {
         response
     } else {
         response.with_header("cache-control", "no-store")
+    }
+}
+
+/// Framework-generated error pages (404/405/503…) are HTML; the browser
+/// client parses every `/api` response as JSON, so rewrite those to the
+/// JSON error shape instead of leaking a DOCTYPE page to the UI.
+fn json_error_response(response: Response, api: bool) -> Response {
+    if !api {
+        return response;
+    }
+    let status = response.status();
+    if !status.is_client_error() && !status.is_server_error() {
+        return response;
+    }
+    let html = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains("text/html"));
+    if !html {
+        return response;
+    }
+    error(status, error_message(status))
+}
+
+fn error_message(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::BAD_REQUEST => "Invalid request.",
+        StatusCode::FORBIDDEN => "This app only accepts local requests.",
+        StatusCode::NOT_FOUND => "Not found.",
+        StatusCode::METHOD_NOT_ALLOWED => "Method not allowed.",
+        StatusCode::SERVICE_UNAVAILABLE => "Mail is syncing. Try again in a moment.",
+        _ => "Request failed. Try again.",
     }
 }
 

@@ -93,6 +93,10 @@ set -a; . ./.pilot/web.env; set +a
 - Frontend `*.test.*` and fixture files are excluded from the build
   `tsconfig.json` because they import the deleted Node server; they were
   not run in this pilot.
+- Framework-generated 405 pages for wrong-method calls bypass the
+  middleware JSON conversion (router-level responses); the frontend
+  `api()` helper parses bodies safely and surfaces a readable
+  `Request failed (405)` error instead of a JSON SyntaxError.
 - Verification on the pilot host (Fleet bounded wrapper unavailable there:
   `FLEET_BIN` unset, no `fleet` binary found): `cargo check` and
   `cargo build -j 1`, `cargo test --locked -j 1 --manifest-path
