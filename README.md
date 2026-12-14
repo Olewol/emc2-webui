@@ -1,3 +1,35 @@
+> ## Fork: Emc² with a web interface — read this first
+>
+> This is a personal fork of Emc². The upstream project below is a desktop
+> email app. This fork adds one thing: **you can run Emc² on a server and
+> use it in a normal web browser after signing in.**
+>
+> **What you get**
+>
+> - The web interface (React) served directly by the Rust mail service — no
+>   Electron and no Node server needed for web mode.
+> - Sign-in with one host password (cookie session). One instance = one
+>   person and one mail profile.
+> - Tested on an **Ubuntu host inside a Tailscale network**: sign-in, Gmail
+>   account connection and mail sync were tested this way. It also works on
+>   loopback (`127.0.0.1`) without Tailscale.
+> - Run instructions, ports and security notes: [WEB-PILOT.md](WEB-PILOT.md).
+>
+> **What is not used / not included**
+>
+> - No phone pairing (QR/passkey) in browser mode. Open the same web address
+>   on your phone (for example via Tailscale) and sign in there. Pairing is
+>   only for the desktop app.
+> - No multi-user accounts in one instance. For several people or several
+>   separate profiles, run several instances (own port + own profile each).
+> - No ready-made public-internet deployment. The service binds loopback by
+>   default; `0.0.0.0` is for your own LAN/Tailscale only. A gateway with
+>   SSO in front is future work, not included.
+> - The native GPUI desktop app is unchanged upstream code. This fork only
+>   adds the web host mode.
+>
+> Upstream project: <https://github.com/collection-of-things/emc2>
+
 <p align="center">
   <a href="https://emc2.collection-of-devs.workers.dev/">
     <img src=".github/assets/emc2-cover.jpg" alt="Emc² logo on the pink and purple brand artwork" width="960" />

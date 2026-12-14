@@ -20,13 +20,16 @@ shipping GPUI desktop app or its per-launch desktop-token auth:
   `MAIL_STATIC_DIR`); `npm run dev:web` runs Vite on port 15173 proxying
   `/api` and `/auth` to `EMC2_API_ORIGIN` (default pilot backend below).
 
-Fork layout for easy updates: `main` tracks `upstream/main` (fast-forward
-only); all pilot work lives on `feat/web-browser-target`.
+Fork layout: `main` is this fork's integrated default branch (the web host
+mode is merged there); `feat/web-browser-target` is the development branch.
+To publish, merge the development branch into `main`. To update from
+upstream, merge `upstream/main` into `main`, build/test, then push:
 
 ```sh
 git fetch upstream
-git checkout main && git merge --ff-only upstream/main && git push origin main
-git checkout feat/web-browser-target && git merge upstream/main   # resolve conflicts; expected areas: package.json, tsconfig.json, legacy/electron/vite.config.ts, server-rs auth files
+git checkout main && git merge upstream/main   # resolve conflicts; expected areas: package.json, tsconfig.json, legacy/electron/vite.config.ts, server-rs auth files
+git push origin main
+git checkout feat/web-browser-target && git merge main
 ```
 
 ## Pilot ports
