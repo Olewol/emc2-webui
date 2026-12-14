@@ -42,6 +42,7 @@ mod workspace_edits;
 
 use std::{
     io::{BufRead, Read, Write},
+    net::{IpAddr, Ipv4Addr},
     sync::{
         Arc, RwLock,
         atomic::{AtomicBool, Ordering},
@@ -65,7 +66,8 @@ async fn main() -> Result<()> {
     let desktop_online = (!tray_mode && sidecar_mode).then(|| Arc::new(AtomicBool::new(false)));
     let drain_on_exit = std::env::var("MAIL_DESKTOP_DRAIN_ON_EXIT").as_deref() == Ok("1");
     let (app, store, dispatch) = app::configure(settings, store, port, desktop_online.clone());
-    let service = app.serve(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
+    let bind_addr = parse_bind_addr(&std::env::var("EMC2_BIND_ADDR").unwrap_or_default())?;
+    let service = app.serve(std::net::SocketAddr::from((bind_addr, port)));
     if tray_mode {
         let (parent_closed, closed) = tokio::sync::oneshot::channel();
         std::thread::spawn(move || {
@@ -102,6 +104,14 @@ async fn main() -> Result<()> {
         service.await?;
     }
     Ok(())
+}
+
+fn parse_bind_addr(value: &str) -> Result<IpAddr> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    }
+    value.parse().context("Invalid EMC2_BIND_ADDR")
 }
 
 fn read_parent_online(input: impl Read, online: &AtomicBool) {
@@ -142,6 +152,19 @@ fn read_tray_commands(input: impl BufRead, mut output: impl Write, desktop_token
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bind_addr_defaults_to_loopback_and_accepts_wildcard() {
+        assert_eq!(
+            parse_bind_addr("").unwrap(),
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        );
+        assert_eq!(
+            parse_bind_addr(" 0.0.0.0 ").unwrap(),
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+        );
+        assert!(parse_bind_addr("not-an-ip").is_err());
+    }
 
     #[test]
     fn parent_pipe_applies_electrons_online_state() {

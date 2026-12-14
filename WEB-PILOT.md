@@ -56,6 +56,7 @@ isolated profile — never reuse a desktop profile or commit these secrets:
 
 ```sh
 SERVER_PORT=13245
+EMC2_BIND_ADDR=127.0.0.1
 APP_URL=http://127.0.0.1:13245
 MAIL_DATA_DIR=$PWD/.pilot/data
 MAIL_DATA_KEY=<32-byte base64>
@@ -76,9 +77,12 @@ set -a; . ./.pilot/web.env; set +a
 
 ## Pilot limits (deliberate)
 
-- Loopback bind only (upstream design kept). No Tailscale Serve, Funnel,
-  reverse-proxy or Authelia exposure yet; per-user gateway placement is a
-  later prototype decision. Password login is allowed from the exact
+- Bind address is configurable via `EMC2_BIND_ADDR` (default loopback,
+  upstream design). The pilot host runs `0.0.0.0` on operator instruction
+  for tailnet access, with the tailnet origins allowlisted exact in
+  `EMC2_WEB_ALLOWED_ORIGINS`; note `0.0.0.0` also listens on LAN
+  interfaces. No Tailscale Serve, Funnel, reverse-proxy or Authelia
+  exposure yet; per-user gateway placement is a later prototype decision. Password login is allowed from the exact
   configured origins — unlike legacy, which restricted recovery login to
   localhost; do not add origins without the gateway controls described in
   the research notes (`/home/ole/reports/EMC2 Electron til webapp.md` on
@@ -92,7 +96,8 @@ set -a; . ./.pilot/web.env; set +a
 - Verification on the pilot host (Fleet bounded wrapper unavailable there:
   `FLEET_BIN` unset, no `fleet` binary found): `cargo check` and
   `cargo build -j 1`, `cargo test --locked -j 1 --manifest-path
-  server-rs/Cargo.toml` (68 passed), `npm test` (111 passed),
+  server-rs/Cargo.toml` (69 passed), `cargo check` of
+  `desktop/gpui-prototype` (passes), `npm test` (111 passed),
   `npm run build:web`, plus an 11-step curl sequence against the running
   service (unauthenticated 403, wrong password 401, login 303 + cookie,
   session true, CSRF issued, bootstrap 200, write without CSRF 403, lock
